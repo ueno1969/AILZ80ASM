@@ -19,13 +19,14 @@ namespace AILZ80ASM.InstructionSet
         public bool UnDocumented { get; set; }
         public Error.ErrorCodeEnum? ErrorCode { get; set; }
 
+        private string[] RegexPatternStrings { get; set; }
         private Regex[] RegexPatterns { get; set; }
         internal Dictionary<string, InstructionRegister> InstructionRegisterDic { get; set; } = new Dictionary<string, InstructionRegister>();
         internal Dictionary<string, InstructionRegister> InstructionValueDic { get; set; } = new Dictionary<string, InstructionRegister>();
 
         public string[] MakeDataSet(char[] splitChars, InstructionRegister[] instructionRegisters)
         {
-            var patternList = new List<Regex>();
+            var patternList = new List<string>();
             var instructionNameList = new List<string>();
 
             //var instructionRegisterList = new List<InstructionRegister>();
@@ -102,10 +103,7 @@ namespace AILZ80ASM.InstructionSet
                 }
                 result += "$";
 
-                patternList.Add(new Regex(
-                    result,
-                    RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-                ));
+                patternList.Add(result);
 
                 if (!string.IsNullOrEmpty(mnemonicName))
                 {
@@ -118,7 +116,8 @@ namespace AILZ80ASM.InstructionSet
 #endif
                 }
             }
-            RegexPatterns = patternList.ToArray();
+            RegexPatternStrings = patternList.ToArray();
+            RegexPatterns = new Regex[RegexPatternStrings.Length];
             TString = T == 0 ? "" : T.ToString();
 
             return instructionNameList.ToArray();
@@ -129,8 +128,12 @@ namespace AILZ80ASM.InstructionSet
         {
             var mateched = default(Match);
 
-            foreach (var regexPattern in RegexPatterns)
+            for (var i = 0; i < RegexPatternStrings.Length; i++)
             {
+                var regexPattern = RegexPatterns[i] ??= new Regex(
+                    RegexPatternStrings[i],
+                    RegexOptions.Singleline | RegexOptions.IgnoreCase
+                );
                 mateched = regexPattern.Match(target);
                 if (mateched.Success)
                 {
