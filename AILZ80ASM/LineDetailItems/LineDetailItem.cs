@@ -16,7 +16,27 @@ namespace AILZ80ASM.LineDetailItems
         public LineDetailScopeItem[] LineDetailScopeItems { get; set; }
         //public virtual byte[] Bin => LineDetailScopeItems == default ? Array.Empty<byte>() : LineDetailScopeItems.SelectMany(m => m.Bin).ToArray();
         public virtual AsmResult[] BinResults => LineDetailScopeItems == default ? Array.Empty<AsmResult>() : LineDetailScopeItems.SelectMany(m => m.BinResults).ToArray();
-        public virtual AsmList[] Lists => AsmLoad.Share.IsOutputList ? (LineDetailScopeItems == default ? new[] { AsmList.CreateLineItem(LineItem) } : LineDetailScopeItems.SelectMany(m => m.Lists).ToArray()) : new AsmList[] { };
+        public virtual AsmList[] Lists => AsmLoad.Share.IsOutputList ? (LineDetailScopeItems == default ? new[] { AsmList.CreateLineItem(LineItem) } : LineDetailScopeItems.SelectMany(m => m.Lists).ToArray()) : Array.Empty<AsmList>();
+
+        internal virtual bool HasBinResult => LineDetailScopeItems != default && LineDetailScopeItems.Any(m => m.HasBinResult);
+
+        internal virtual void AppendBinResults(List<AsmResult> results)
+        {
+            if (LineDetailScopeItems == default) return;
+            for (int i = 0; i < LineDetailScopeItems.Length; i++)
+            {
+                LineDetailScopeItems[i].AppendBinResults(results);
+            }
+        }
+
+        internal virtual void AppendLists(List<AsmList> lists)
+        {
+            var arr = this.Lists;
+            for (int i = 0; i < arr.Length; i++)
+            {
+                lists.Add(arr[i]);
+            }
+        }
         public List<ErrorLineItem> Errors { get; private set; } = new List<ErrorLineItem>();
         public int NestCounter { get; set; } = 0;
 
@@ -65,25 +85,37 @@ namespace AILZ80ASM.LineDetailItems
                 {
                     lineDetailItem ??= LineDetailItemEnd.Create(lineItem, asmLoad);
                     lineDetailItem ??= LineDetailItemOperation.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemEqual.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemMacroDefine.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemFunctionDefine.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemRepeat.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemPreProcConditional.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemAddressORG.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemAddressAlign.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemAddressDS.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemInclude.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemCharMap.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemPreProcPragma.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemPreProcError.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemPreProcPrint.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemPreProcList.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemEndDefine.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemCheckAlign.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemEnum.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemMacro.Create(lineItem, asmLoad);
-                    lineDetailItem ??= LineDetailItemInvalid.Create(lineItem, asmLoad); // 全角文字が命令に含まれていた時ここにたどり着く
+                    if (lineDetailItem == default)
+                    {
+                        var op = lineItem.OperationString;
+                        if (op.Length > 0 && op[0] == '#')
+                        {
+                            lineDetailItem ??= LineDetailItemPreProcConditional.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemPreProcPragma.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemPreProcError.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemPreProcPrint.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemPreProcList.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemMacro.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemInvalid.Create(lineItem, asmLoad);
+                        }
+                        else
+                        {
+                            lineDetailItem ??= LineDetailItemEqual.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemMacroDefine.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemFunctionDefine.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemRepeat.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemAddressORG.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemAddressAlign.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemAddressDS.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemInclude.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemCharMap.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemEndDefine.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemCheckAlign.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemEnum.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemMacro.Create(lineItem, asmLoad);
+                            lineDetailItem ??= LineDetailItemInvalid.Create(lineItem, asmLoad); // 全角文字が命令に含まれていた時ここにたどり着く
+                        }
+                    }
 
                     return lineDetailItem;
 

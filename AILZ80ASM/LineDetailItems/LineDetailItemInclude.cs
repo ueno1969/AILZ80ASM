@@ -21,6 +21,55 @@ namespace AILZ80ASM.LineDetailItems
         public FileInfo FileInfo { get; private set; }
         public List<LineItem> LineItems { get; private set; } = new List<LineItem>();
         public override AsmResult[] BinResults => FileType == FileTypeEnum.Text ? FileItem.BinResults : base.BinResults;
+        internal override bool HasBinResult => FileType == FileTypeEnum.Text ? FileItem.HasBinResult : base.HasBinResult;
+
+        internal override void AppendBinResults(List<AsmResult> results)
+        {
+            if (FileType == FileTypeEnum.Text)
+            {
+                FileItem.AppendBinResults(results);
+            }
+            else
+            {
+                base.AppendBinResults(results);
+            }
+        }
+
+        internal override void AppendLists(List<AsmList> lists)
+        {
+            if (!AsmLoad.Share.IsOutputList)
+            {
+                return;
+            }
+
+            if (this.AsmLoad.AssembleOption.ListOmitBinaryFile && FileType == FileTypeEnum.Binary)
+            {
+                lists.Add(AsmList.CreateLineItem(LineDetailExpansionItem.Address, LineDetailExpansionItem.BinResults.SelectMany(m => m.Data ?? Array.Empty<byte>()).ToArray(), "", LineItem));
+            }
+            else
+            {
+                lists.Add(AsmList.CreateLineItem(LineItem));
+                switch (FileType)
+                {
+                    case FileTypeEnum.Text:
+                        FileItem.AppendLists(lists);
+                        break;
+                    case FileTypeEnum.Binary:
+                        if (this.AsmLoad.AssembleOption.ListOmitBinaryFile)
+                        {
+                            lists.Add(LineDetailExpansionItem.List);
+                        }
+                        else
+                        {
+                            lists.Add(LineDetailExpansionItem.List);
+                            lists.Add(AsmList.CreateFileInfoEOF(FileInfo, LineDetailExpansionItem.BinResults.Sum(m => m.Data?.Length ?? 0)));
+                        }
+                        break;
+                    default:
+                        throw new NotImplementedException();
+                }
+            }
+        }
 
         private static readonly string RegexPatternInclude = @"^include\s*\""(?<Filename>.+)\""\s*,?\s*(?<Filetype>[^,]*)\s*,?\s*(?<StartAddress>[^,]*)\s*,?\s*(?<Length>[^,]*)";
         private static readonly Regex CompiledRegexPatternInclude = new Regex(

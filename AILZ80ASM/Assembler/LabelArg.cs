@@ -39,5 +39,10 @@ namespace AILZ80ASM.Assembler
                 }
             }
         }
+
+        internal override bool TryCalculation(List<Label> entryLabels)
+        {
+            return InternalTryCalculation(CalculationAsmLoad, CalculationAsmAddress, entryLabels);
+        }
     }
 }

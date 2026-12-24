@@ -14,6 +14,7 @@ namespace AILZ80ASM.InstructionSet
         public string[] OPCode { get; set; }
         public int M { get; set; }
         public int T { get; set; }
+        internal string TString { get; private set; } = "";
         //public bool AccumulatorExtra { get; set; }
         public bool UnDocumented { get; set; }
         public Error.ErrorCodeEnum? ErrorCode { get; set; }
@@ -118,6 +119,7 @@ namespace AILZ80ASM.InstructionSet
                 }
             }
             RegexPatterns = patternList.ToArray();
+            TString = T == 0 ? "" : T.ToString();
 
             return instructionNameList.ToArray();
         }

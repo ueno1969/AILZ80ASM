@@ -106,34 +106,71 @@ namespace AILZ80ASM
             }
         }
 
+        internal bool HasBinResult => Items.Any(m => m.HasBinResult);
+
+        internal void AppendBinResults(List<AsmResult> asmResults)
+        {
+            foreach (var item in Items)
+            {
+                try
+                {
+                    item.AppendBinResults(asmResults);
+                }
+                catch (ErrorAssembleException ex)
+                {
+                    AssembleLoad.AddError(new ErrorLineItem(item, ex));
+                }
+                catch (ErrorLineItemException ex)
+                {
+                    AssembleLoad.AddError(ex.ErrorLineItem);
+                }
+                catch (Exception ex)
+                {
+                    AssembleLoad.AddError(new ErrorLineItem(item, new ErrorAssembleException(Error.ErrorCodeEnum.E0000, ex.Message)));
+                }
+            }
+        }
+
         public AsmResult[] BinResults
         {
             get
             {
                 var asmResults = new List<AsmResult>();
-
-                foreach (var item in Items)
-                {
-                    try
-                    {
-                        asmResults.AddRange(item.BinResults);
-                    }
-                    catch (ErrorAssembleException ex)
-                    {
-                        AssembleLoad.AddError(new ErrorLineItem(item, ex));
-                    }
-                    catch (ErrorLineItemException ex)
-                    {
-                        AssembleLoad.AddError(ex.ErrorLineItem);
-                    }
-                    catch (Exception ex)
-                    {
-                        AssembleLoad.AddError(new ErrorLineItem(item, new ErrorAssembleException(Error.ErrorCodeEnum.E0000, ex.Message)));
-                    }
-                }
-
+                AppendBinResults(asmResults);
                 return asmResults.ToArray();
             }
+        }
+
+        internal void AppendLists(List<AsmList> lists)
+        {
+            if (this.AssembleLoad.ListedFileExists(this.FileInfo))
+            {
+                return;
+            }
+
+            this.AssembleLoad.AddListedFile(this.FileInfo);
+
+            foreach (var item in Items)
+            {
+                try
+                {
+                    item.AppendLists(lists);
+                }
+                catch (ErrorAssembleException ex)
+                {
+                    AssembleLoad.AddError(new ErrorLineItem(item, ex));
+                }
+                catch (ErrorLineItemException ex)
+                {
+                    AssembleLoad.AddError(ex.ErrorLineItem);
+                }
+                catch (Exception ex)
+                {
+                    AssembleLoad.AddError(new ErrorLineItem(item, new ErrorAssembleException(Error.ErrorCodeEnum.E0000, ex.Message)));
+                }
+            }
+
+            lists.Add(AsmList.CreateFileInfoEOF(FileInfo, EncodeMode));
         }
 
         public AsmList[] Lists
@@ -145,31 +182,8 @@ namespace AILZ80ASM
                     return Array.Empty<AsmList>();
                 }
 
-                this.AssembleLoad.AddListedFile(this.FileInfo);
                 var lists = new List<AsmList>();
-
-                foreach (var item in Items)
-                {
-                    try
-                    {
-                        lists.AddRange(item.Lists);
-                    }
-                    catch (ErrorAssembleException ex)
-                    {
-                        AssembleLoad.AddError(new ErrorLineItem(item, ex));
-                    }
-                    catch (ErrorLineItemException ex)
-                    {
-                        AssembleLoad.AddError(ex.ErrorLineItem);
-                    }
-                    catch (Exception ex)
-                    {
-                        AssembleLoad.AddError(new ErrorLineItem(item, new ErrorAssembleException(Error.ErrorCodeEnum.E0000, ex.Message)));
-                    }
-                }
-
-                lists.Add(AsmList.CreateFileInfoEOF(FileInfo, EncodeMode));
-
+                AppendLists(lists);
                 return lists.ToArray();
             }
         }
@@ -227,20 +241,31 @@ namespace AILZ80ASM
         /// <param name="stream"></param>
         public void SaveList(StreamWriter streamWriter, ref int lineIndex)
         {
-            foreach (var list in this.Lists)
+            var lists = new List<AsmList>(Items.Count + 16);
+            AppendLists(lists);
+            var listMode = AssembleLoad.AssembleOption.ListMode;
+            var tabSize = AssembleLoad.AssembleOption.TabSize;
+            var omitBin = AssembleLoad.AssembleOption.ListOmitBinaryFile;
+            var asmLists = AssembleLoad.Share.AsmLists;
+            if (asmLists.Capacity < asmLists.Count + lists.Count)
             {
+                asmLists.Capacity = asmLists.Count + lists.Count;
+            }
+
+            for (int i = 0; i < lists.Count; i++)
+            {
+                var list = lists[i];
                 if (list == null)
                 {
                     streamWriter.WriteLine();
                 }
                 else
                 {
-                    streamWriter.WriteLine(list.ToString(AssembleLoad.AssembleOption.ListMode, AssembleLoad.AssembleOption.TabSize, AssembleLoad.AssembleOption.ListOmitBinaryFile));
+                    list.WriteTo(streamWriter, listMode, tabSize, omitBin);
                     list.OutputLineIndex = lineIndex;
-                    AssembleLoad.Share.AsmLists.Add(list);
+                    asmLists.Add(list);
+                    lineIndex += list.OutputLineCount;
                 }
-
-                lineIndex += list.OutputLineCount;
             }
         }
     }

@@ -13,10 +13,10 @@ namespace AILZ80ASM.OperationItems
     {
         private AssembleResult AssembleResult { get; set; }
 
-        public override byte[] Bin => AsmLoad?.ISA?.ToBin(AssembleResult) ?? Array.Empty<byte>();
+        public override byte[] Bin => AssembleResult?.AssembledBytes ?? AsmLoad?.ISA?.ToBin(AssembleResult) ?? Array.Empty<byte>();
         public override AsmList List(AsmAddress asmAddress)
         {
-            return AsmList.CreateLineItem(asmAddress, Bin, AssembleResult.InstructionItem.T == 0 ? "" : AssembleResult.InstructionItem.T.ToString(), LineItem);
+            return AsmList.CreateLineItem(asmAddress, Bin, AssembleResult.InstructionItem.TString, LineItem);
         }
 
         public override AsmLength Length => new AsmLength(AssembleResult.InstructionItem.OPCode.Length);

@@ -14,6 +14,8 @@ namespace AILZ80ASM.InstructionSet
         public Match PreAssembleMatched { get; set; }
         public string[] AssembledOPCodes { get; set; }
         public AssembleException InnerAssembleException { get; set; }
+        internal AssembleCacheResult CacheResult { get; set; }
+        internal byte[] AssembledBytes { get; set; }
 
     }
 }

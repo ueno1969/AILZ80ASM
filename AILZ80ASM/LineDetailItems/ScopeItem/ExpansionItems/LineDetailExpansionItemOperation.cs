@@ -2,12 +2,23 @@
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.OperationItems;
 using System;
+using System.Collections.Generic;
 
 namespace AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems
 {
     public class LineDetailExpansionItemOperation : LineDetailExpansionItem
     {
         public OperationItem OperationItem { get; private set; }
+
+        internal override bool HasBinResult => OperationItem != default(OperationItem) && OperationItem is not OperationItemNone;
+
+        internal override void AppendBinResults(List<AsmResult> results)
+        {
+            if (OperationItem != default(OperationItem) && OperationItem is not OperationItemNone)
+            {
+                results.Add(new AsmResult { Address = this.Address, Data = OperationItem.Bin, LineItem = this.LineItem });
+            }
+        }
 
         public override AsmResult[] BinResults
         {

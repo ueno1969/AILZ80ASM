@@ -25,9 +25,10 @@ namespace AILZ80ASM
             using var streamWriter = new StreamWriter(memoryStream, System.Text.Encoding.ASCII);
 
             var outputAddress = default(UInt32);
-            var binResults = FileItems.SelectMany(m => m.BinResults).OrderBy(m => m.Address.Output);
-            var programKey = binResults.FirstOrDefault()?.Address.Program ?? default(UInt16);
-            var outputKey = programKey + binResults.FirstOrDefault()?.Address.Output ?? default(UInt32);
+            var binResults = GetBinResultsOrderedByOutput();
+            var firstItem = binResults.FirstOrDefault();
+            var programKey = firstItem?.Address.Program ?? default(UInt16);
+            var outputKey = programKey + firstItem?.Address.Output ?? default(UInt32);
             var dictionaryBytes = new Dictionary<UInt32, List<byte>>();
             //dictionaryBytes.Add(outputKey, new List<byte>());
 

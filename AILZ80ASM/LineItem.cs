@@ -1,6 +1,7 @@
 ﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.LineDetailItems;
+using System.Collections.Generic;
 using System.IO;
 
 namespace AILZ80ASM
@@ -15,6 +16,9 @@ namespace AILZ80ASM
         public int LineIndex { get; private set; }
         public AsmResult[] BinResults => LineDetailItem.BinResults;
         public AsmList[] Lists => LineDetailItem.Lists;
+        internal bool HasBinResult => LineDetailItem != null && LineDetailItem.HasBinResult;
+        internal void AppendBinResults(List<AsmResult> results) => LineDetailItem.AppendBinResults(results);
+        internal void AppendLists(List<AsmList> lists) => LineDetailItem.AppendLists(lists);
         public ErrorLineItem ErrorLineItem { get; set; } = default;
 
         // 展開情報

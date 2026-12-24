@@ -2,6 +2,7 @@
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems
@@ -13,6 +14,13 @@ namespace AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems
         public string FileLength { get; private set; }
 
         private byte[] _Bin;
+
+        internal override bool HasBinResult => true;
+
+        internal override void AppendBinResults(List<AsmResult> results)
+        {
+            results.Add(new AsmResult { Address = this.Address, Data = _Bin, LineItem = this.LineItem });
+        }
 
         public override AsmResult[] BinResults
         {

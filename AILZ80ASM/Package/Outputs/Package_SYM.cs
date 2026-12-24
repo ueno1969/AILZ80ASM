@@ -21,8 +21,7 @@ namespace AILZ80ASM
 
         public void SaveSYM(Stream stream, bool omitHeader)
         {
-            using var memoryStream = new MemoryStream();
-            using var streamWriter = new StreamWriter(memoryStream, AsmLoad.GetEncoding(AssembleLoad.AssembleOption.DecidedOutputEncodeMode));
+            using var streamWriter = new StreamWriter(stream, AsmLoad.GetEncoding(AssembleLoad.AssembleOption.DecidedOutputEncodeMode), bufferSize: 16384, leaveOpen: true);
 
             if (!omitHeader)
             {
@@ -33,8 +32,6 @@ namespace AILZ80ASM
             AssembleLoad.OutputLabels(streamWriter, AssembleLoad.AssembleOption.SymbolMode);
 
             streamWriter.Flush();
-            memoryStream.Position = 0;
-            memoryStream.CopyTo(stream);
         }
     }
 }

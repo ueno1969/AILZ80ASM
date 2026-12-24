@@ -1,6 +1,7 @@
 ﻿using AILZ80ASM.Assembler;
 using AILZ80ASM.LineDetailItems.ScopeItem;
 using AILZ80ASM.OperationItems;
+using System.Collections.Generic;
 
 namespace AILZ80ASM.LineDetailItems
 {
@@ -13,6 +14,25 @@ namespace AILZ80ASM.LineDetailItems
             {
                 new LineDetailScopeItem(this.LineItem, operationItem, asmLoad)
             };
+        }
+
+        internal override void AppendLists(List<AsmList> lists)
+        {
+            if (!AsmLoad.Share.IsOutputList)
+            {
+                return;
+            }
+            if (LineDetailScopeItems == default)
+            {
+                lists.Add(AsmList.CreateLineItem(LineItem));
+            }
+            else
+            {
+                for (int i = 0; i < LineDetailScopeItems.Length; i++)
+                {
+                    LineDetailScopeItems[i].AppendLists(lists);
+                }
+            }
         }
 
         public static LineDetailItem Create(LineItem lineItem, AsmLoad asmLoad)

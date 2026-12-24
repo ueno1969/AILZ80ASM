@@ -45,41 +45,47 @@ namespace AILZ80ASM.LineDetailItems
         private readonly List<RepeatItem> RepeatItems = new List<RepeatItem>();
         private int RepeatNestedCount { get; set; } = 0;
 
+        internal override void AppendLists(List<AsmList> asmList)
+        {
+            if (!AsmLoad.Share.IsOutputList)
+            {
+                return;
+            }
+
+            foreach (var item in this.RepeatLines)
+            {
+                asmList.Add(AsmList.CreateLineItem(item));
+            }
+
+            foreach (var repeatItem in RepeatItems)
+            {
+                var headerList = AsmList.CreateSource($" #{repeatItem.Index:0000}");
+                headerList.PushNestedCodeType(AsmList.NestedCodeTypeEnum.Repeat);
+                asmList.Add(headerList);
+                foreach (var item in repeatItem.LineItems)
+                {
+                    int startCount = asmList.Count;
+                    item.AppendLists(asmList);
+                    for (int i = startCount; i < asmList.Count; i++)
+                    {
+                        asmList[i].PushNestedCodeType(AsmList.NestedCodeTypeEnum.Repeat);
+                    }
+                }
+            }
+        }
+
         public override AsmList[] Lists
         {
             get
             {
                 if (!AsmLoad.Share.IsOutputList)
                 {
-                    return new AsmList[] { };
+                    return Array.Empty<AsmList>();
                 }
 
                 var asmList = new List<AsmList>();
-                // 宣言
-                foreach (var item in this.RepeatLines)
-                {
-                    asmList.Add(AsmList.CreateLineItem(item));
-                }
-
-                // 実体
-                foreach (var repeatItem in RepeatItems)
-                {
-                    var headerList = AsmList.CreateSource($" #{repeatItem.Index:0000}");
-                    headerList.PushNestedCodeType(AsmList.NestedCodeTypeEnum.Repeat);
-                    asmList.Add(headerList);
-                    foreach (var item in repeatItem.LineItems)
-                    {
-                        foreach (var list in item.Lists)
-                        {
-                            list.PushNestedCodeType(AsmList.NestedCodeTypeEnum.Repeat);
-                            asmList.Add(list);
-                        }
-                    }
-                }
-
+                AppendLists(asmList);
                 return asmList.ToArray();
-
-                //return base.Lists;
             }
         }
 

@@ -3,6 +3,7 @@ using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems;
 using AILZ80ASM.OperationItems;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace AILZ80ASM.LineDetailItems.ScopeItem
@@ -14,6 +15,26 @@ namespace AILZ80ASM.LineDetailItems.ScopeItem
         public LineDetailExpansionItem[] LineDetailExpansionItems { get; set; }
         public AsmResult[] BinResults => LineDetailExpansionItems.SelectMany(m => m.BinResults).ToArray();
         public AsmList[] Lists => LineDetailExpansionItems.Select(m => m.List).ToArray();
+
+        internal bool HasBinResult => LineDetailExpansionItems != default && LineDetailExpansionItems.Any(m => m.HasBinResult);
+
+        internal void AppendBinResults(List<AsmResult> results)
+        {
+            if (LineDetailExpansionItems == default) return;
+            for (int i = 0; i < LineDetailExpansionItems.Length; i++)
+            {
+                LineDetailExpansionItems[i].AppendBinResults(results);
+            }
+        }
+
+        internal void AppendLists(List<AsmList> lists)
+        {
+            if (LineDetailExpansionItems == default) return;
+            for (int i = 0; i < LineDetailExpansionItems.Length; i++)
+            {
+                lists.Add(LineDetailExpansionItems[i].List);
+            }
+        }
 
         /// <summary>
         /// 通常展開

@@ -53,6 +53,100 @@ namespace AILZ80ASM.InstructionSet
             throw new NotImplementedException();
         }
 
+        private static AssembleCacheResult BuildCacheResult(InstructionItem item, Match matched)
+        {
+            var opCodes = (string[])item.OPCode.Clone();
+            var patches = new List<AssembleValuePatch>(2);
+
+            foreach (Group group in matched.Groups)
+            {
+                var key = group.Name;
+                var value = group.Value;
+                if (item.InstructionRegisterDic.TryGetValue(key, out var regDef) &&
+                    regDef.InstructionRegisterMode == InstructionRegister.InstructionRegisterModeEnum.Register)
+                {
+                    var regItem = regDef.InstructionRegisterItems.FirstOrDefault(m => string.Equals(m.RegisterName, value, StringComparison.OrdinalIgnoreCase));
+                    if (regItem != null && !string.IsNullOrEmpty(regDef.MnemonicBitName))
+                    {
+                        for (int i = 0; i < opCodes.Length; i++)
+                        {
+                            opCodes[i] = opCodes[i].Replace(regDef.MnemonicBitName, regItem.BitCode, StringComparison.Ordinal);
+                        }
+                    }
+                }
+                else if (item.InstructionValueDic.TryGetValue(value, out var valDef))
+                {
+                    int argIdx = -1;
+                    if (value.Length >= 2 && int.TryParse(value.AsSpan(1), out var parsedIdx))
+                    {
+                        argIdx = parsedIdx - 1;
+                    }
+
+                    var patch = new AssembleValuePatch
+                    {
+                        ArgIndex = argIdx,
+                        ArgKey = value,
+                        Mode = valDef.InstructionRegisterMode,
+                        ByteIndex = -1,
+                        LowByteIndex = -1,
+                        BitShift = 0,
+                    };
+
+                    if (valDef.InstructionRegisterMode == InstructionRegister.InstructionRegisterModeEnum.Value16Bit)
+                    {
+                        var names = valDef.MnemonicBitName.Split(',');
+                        var highName = names[0];
+                        var lowName = names[1];
+                        for (int i = 0; i < opCodes.Length; i++)
+                        {
+                            if (opCodes[i].Contains(highName, StringComparison.Ordinal))
+                            {
+                                patch.ByteIndex = i;
+                                opCodes[i] = opCodes[i].Replace(highName, "00000000", StringComparison.Ordinal);
+                            }
+                            if (opCodes[i].Contains(lowName, StringComparison.Ordinal))
+                            {
+                                patch.LowByteIndex = i;
+                                opCodes[i] = opCodes[i].Replace(lowName, "00000000", StringComparison.Ordinal);
+                            }
+                        }
+                    }
+                    else if (!string.IsNullOrEmpty(valDef.MnemonicBitName))
+                    {
+                        var bitName = valDef.MnemonicBitName;
+                        var zeroPad = new string('0', bitName.Length);
+                        for (int i = 0; i < opCodes.Length; i++)
+                        {
+                            int pos = opCodes[i].IndexOf(bitName, StringComparison.Ordinal);
+                            if (pos >= 0)
+                            {
+                                patch.ByteIndex = i;
+                                patch.BitShift = 8 - (pos + bitName.Length);
+                                opCodes[i] = opCodes[i].Replace(bitName, zeroPad, StringComparison.Ordinal);
+                                break;
+                            }
+                        }
+                    }
+
+                    patches.Add(patch);
+                }
+            }
+
+            var baseBytes = new byte[opCodes.Length];
+            for (int i = 0; i < opCodes.Length; i++)
+            {
+                baseBytes[i] = Convert.ToByte(opCodes[i], 2);
+            }
+
+            return new AssembleCacheResult
+            {
+                InstructionItem = item,
+                PreAssembleMatched = matched,
+                ResolvedBaseBytes = baseBytes,
+                ValuePatches = patches.Count == 0 ? Array.Empty<AssembleValuePatch>() : patches.ToArray(),
+            };
+        }
+
         /// <summary>
         /// プレアセンブルを行う
         /// </summary>
@@ -70,7 +164,7 @@ namespace AILZ80ASM.InstructionSet
             var parseResult = ParseInstruction(instruction);
             if (AssembleCacheResultDic.TryGetValue(parseResult.Instruction, out var assembleCacheResult))
             {
-                return new AssembleResult { InstructionItem = assembleCacheResult.InstructionItem, ParseResult = parseResult, PreAssembleMatched = assembleCacheResult.PreAssembleMatched };
+                return new AssembleResult { InstructionItem = assembleCacheResult.InstructionItem, ParseResult = parseResult, PreAssembleMatched = assembleCacheResult.PreAssembleMatched, CacheResult = assembleCacheResult };
             }
             else
             {
@@ -81,13 +175,36 @@ namespace AILZ80ASM.InstructionSet
                         var matched = item.Match(parseResult.Instruction);
                         if (matched.Success)
                         {
-                            AssembleCacheResultDic.Add(parseResult.Instruction, new AssembleCacheResult { InstructionItem = item, PreAssembleMatched = matched });
-                            return new AssembleResult { InstructionItem = item, ParseResult = parseResult, PreAssembleMatched = matched };
+                            assembleCacheResult = BuildCacheResult(item, matched);
+                            AssembleCacheResultDic.Add(parseResult.Instruction, assembleCacheResult);
+                            return new AssembleResult { InstructionItem = item, ParseResult = parseResult, PreAssembleMatched = matched, CacheResult = assembleCacheResult };
                         }
                     }
                 }
             }
             return default;
+        }
+
+        private static int EvalInt32(string expr, AsmLoad asmLoad, AsmAddress asmAddress)
+        {
+            if (AIMath.TryEvaluateFastInt32(expr, asmLoad, asmAddress, out int fastVal))
+            {
+                return fastVal;
+            }
+            return AIMath.Calculation(expr, asmLoad, asmAddress).ConvertTo<int>();
+        }
+
+        private static UInt16 EvalUInt16(string expr, AsmLoad asmLoad, AsmAddress asmAddress)
+        {
+            if (AIMath.TryEvaluateFastInt32(expr, asmLoad, asmAddress, out int fastVal))
+            {
+                if (fastVal < -65536 || fastVal > UInt16.MaxValue)
+                {
+                    throw new ErrorAssembleException(Error.ErrorCodeEnum.E0004, "16ビット数値型に変換できません。");
+                }
+                return (UInt16)fastVal;
+            }
+            return AIMath.Calculation(expr, asmLoad, asmAddress).ConvertTo<UInt16>();
         }
 
         public virtual void Assemble(AssembleResult assembleResult, AsmLoad asmLoad, AsmAddress asmAddress)
@@ -102,155 +219,146 @@ namespace AILZ80ASM.InstructionSet
                 throw new ArgumentNullException(nameof(asmLoad));
             }
 
-            var replaceDic = new Dictionary<string, string>();
-
-            foreach (var key in assembleResult.PreAssembleMatched.Groups.Keys)
+            var cache = assembleResult.CacheResult;
+            if (cache != null)
             {
-                var value = assembleResult.PreAssembleMatched.Groups[key].Value;
-                if (assembleResult.InstructionItem.InstructionRegisterDic.ContainsKey(key) &&
-                    assembleResult.InstructionItem.InstructionRegisterDic[key].InstructionRegisterMode == InstructionRegister.InstructionRegisterModeEnum.Register)
+                var patches = cache.ValuePatches;
+                if (patches.Length == 0)
                 {
-                    var instructionRegister = assembleResult.InstructionItem.InstructionRegisterDic[key];
-                    var instructionRegisterItem = instructionRegister.InstructionRegisterItems.First(m => string.Compare(m.RegisterName, value, true) == 0);
-                    replaceDic.Add(instructionRegister.MnemonicBitName, instructionRegisterItem.BitCode);
+                    assembleResult.AssembledBytes = cache.ResolvedBaseBytes;
+                    return;
                 }
-                else if (assembleResult.InstructionItem.InstructionValueDic.ContainsKey(value))
+
+                var bytes = (byte[])cache.ResolvedBaseBytes.Clone();
+                var parseResult = assembleResult.ParseResult;
+
+                for (int i = 0; i < patches.Length; i++)
                 {
-                    var instructionRegister = assembleResult.InstructionItem.InstructionValueDic[value];
-                    var stringValue = assembleResult.ParseResult.ArgumentDic[value];
-                    switch (instructionRegister.InstructionRegisterMode)
+                    ref readonly var patch = ref patches[i];
+                    var stringValue = parseResult.ArgumentDic[patch.ArgKey];
+                    switch (patch.Mode)
                     {
                         case InstructionRegister.InstructionRegisterModeEnum.RelativeAddress8Bit:
                             {
-                                var tmpValue16 = AIMath.Calculation(stringValue, asmLoad, asmAddress).ConvertTo<UInt16>();
+                                var tmpValue16 = EvalUInt16(stringValue, asmLoad, asmAddress);
                                 var offsetAddress = tmpValue16 - asmAddress.Program - 2;
                                 if (offsetAddress < SByte.MinValue || offsetAddress > SByte.MaxValue)
                                 {
-                                    throw new AssembleOutOfRangeException(instructionRegister.InstructionRegisterMode, offsetAddress, $"指定値: 0x{offsetAddress:x2}:{offsetAddress}");
+                                    throw new AssembleOutOfRangeException(patch.Mode, offsetAddress, $"指定値: 0x{offsetAddress:x2}:{offsetAddress}");
                                 }
-                                var e8 = ConvertTo2BaseString(offsetAddress, 8);
-                                replaceDic.Add(instructionRegister.MnemonicBitName, e8);
+                                bytes[patch.ByteIndex] |= (byte)(offsetAddress & 0xFF);
                             }
                             break;
                         case InstructionRegister.InstructionRegisterModeEnum.Value0Bit:
                             {
-                                var tmpValue16 = AIMath.Calculation(stringValue, asmLoad, asmAddress).ConvertTo<UInt16>();
-                                replaceDic.Add(instructionRegister.MnemonicBitName, "");
+                                var tmpValue16 = EvalUInt16(stringValue, asmLoad, asmAddress);
                                 if (tmpValue16 != 0)
                                 {
-                                    throw new AssembleOutOfRangeException(instructionRegister.InstructionRegisterMode, tmpValue16, $"指定値: 0x{tmpValue16:x2}:{tmpValue16}です。");
+                                    throw new AssembleOutOfRangeException(patch.Mode, tmpValue16, $"指定値: 0x{tmpValue16:x2}:{tmpValue16}です。");
                                 }
                             }
                             break;
                         case InstructionRegister.InstructionRegisterModeEnum.Value3Bit:
                             {
-                                var tmpValue16 = AIMath.Calculation(stringValue, asmLoad, asmAddress).ConvertTo<UInt16>();
-                                var value3 = ConvertTo2BaseString(tmpValue16 /*& 0x07*/, 3);
-                                replaceDic.Add(instructionRegister.MnemonicBitName, value3);
-                                /* 3ビットのマスクは不要
+                                var tmpValue16 = EvalUInt16(stringValue, asmLoad, asmAddress);
                                 if (tmpValue16 > 7)
                                 {
-                                    throw new AssembleOutOfRangeException(instructionRegister.InstructionRegisterMode, tmpValue16, $"指定値: 0x{tmpValue16:x2}:{tmpValue16}");
+                                    throw new ErrorAssembleException(Error.ErrorCodeEnum.E0002, "3", $"0x{tmpValue16:x2}:{tmpValue16}");
                                 }
-                                */
+                                bytes[patch.ByteIndex] |= (byte)((tmpValue16 & 0x07) << patch.BitShift);
                             }
                             break;
                         case InstructionRegister.InstructionRegisterModeEnum.Value8Bit:
                             {
-                                var result = AIMath.Calculation(stringValue, asmLoad, asmAddress);
-                                var tmpValue = result.ConvertTo<int>();
+                                var tmpValue = EvalInt32(stringValue, asmLoad, asmAddress);
                                 if (tmpValue > 255 || tmpValue < -255)
                                 {
-                                    assembleResult.InnerAssembleException = new AssembleOutOfRangeException(instructionRegister.InstructionRegisterMode, tmpValue, $"指定値: 0x{tmpValue:x2}:{tmpValue}");
+                                    assembleResult.InnerAssembleException = new AssembleOutOfRangeException(patch.Mode, tmpValue, $"指定値: 0x{tmpValue:x2}:{tmpValue}");
+                                }
+                                if (tmpValue < -65536 || tmpValue > UInt16.MaxValue)
+                                {
+                                    throw new ErrorAssembleException(Error.ErrorCodeEnum.E0004, "16ビット数値型に変換できません。");
                                 }
 
-                                var tmpValue16 = result.ConvertTo<UInt16>();
-                                var value8 = ConvertTo2BaseString(tmpValue16 & 0xFF, 8);
-                                replaceDic.Add(instructionRegister.MnemonicBitName, value8);
+                                bytes[patch.ByteIndex] |= (byte)(tmpValue & 0xFF);
                             }
                             break;
                         case InstructionRegister.InstructionRegisterModeEnum.Value8BitSigned:
                             {
-                                var tmpValue = AIMath.Calculation(stringValue, asmLoad, asmAddress).ConvertTo<int>();
+                                var tmpValue = EvalInt32(stringValue, asmLoad, asmAddress);
                                 if (tmpValue > 127 || tmpValue < -128)
                                 {
-                                    assembleResult.InnerAssembleException = new AssembleOutOfRangeException(instructionRegister.InstructionRegisterMode, tmpValue, $"指定値: 0x{tmpValue:x2}:{tmpValue}");
+                                    assembleResult.InnerAssembleException = new AssembleOutOfRangeException(patch.Mode, tmpValue, $"指定値: 0x{tmpValue:x2}:{tmpValue}");
                                 }
 
-                                var value8 = ConvertTo2BaseString(tmpValue & 0xFF, 8);
-                                replaceDic.Add(instructionRegister.MnemonicBitName, value8);
+                                bytes[patch.ByteIndex] |= (byte)(tmpValue & 0xFF);
                             }
                             break;
                         case InstructionRegister.InstructionRegisterModeEnum.Value16Bit:
                             {
-                                var result = AIMath.Calculation(stringValue, asmLoad, asmAddress);
-                                var tmpValue = result.ConvertTo<int>();
+                                var tmpValue = EvalInt32(stringValue, asmLoad, asmAddress);
                                 if (tmpValue > 65535 || tmpValue < -65535)
                                 {
-                                    assembleResult.InnerAssembleException = new AssembleOutOfRangeException(instructionRegister.InstructionRegisterMode, tmpValue, $"指定値: 0x{tmpValue:x4}:{tmpValue}");
+                                    assembleResult.InnerAssembleException = new AssembleOutOfRangeException(patch.Mode, tmpValue, $"指定値: 0x{tmpValue:x4}:{tmpValue}");
                                 }
 
-                                var tmpValue32 = result.ConvertTo<UInt32>();
-                                var tmpValue16String = ConvertTo2BaseString((int)(tmpValue32 & 0xFFFF), 16);
-                                var value16 = new[] { "", "" };
-                                var mnemonicBitNames = instructionRegister.MnemonicBitName.Split(",");
-                                replaceDic.Add(mnemonicBitNames[0], tmpValue16String.Substring(0, 8));
-                                replaceDic.Add(mnemonicBitNames[1], tmpValue16String.Substring(8));
+                                var tmpValue32 = (UInt32)tmpValue;
+                                bytes[patch.ByteIndex] |= (byte)((tmpValue32 >> 8) & 0xFF);
+                                bytes[patch.LowByteIndex] |= (byte)(tmpValue32 & 0xFF);
                             }
                             break;
                         case InstructionRegister.InstructionRegisterModeEnum.InterruptModeValue:
                             {
-                                var tmpValue16 = AIMath.Calculation(stringValue, asmLoad, asmAddress).ConvertTo<UInt16>();
-                                var value8 = tmpValue16 switch
-                                { 
-                                    0 => "00",
-                                    1 => "10",
-                                    2 => "11",
-                                    _ => throw new AssembleOutOfRangeException(instructionRegister.InstructionRegisterMode, tmpValue16, $"指定値: 0x{tmpValue16:x4}:{tmpValue16}")
+                                var tmpValue16 = EvalUInt16(stringValue, asmLoad, asmAddress);
+                                byte bits = tmpValue16 switch
+                                {
+                                    0 => 0b00,
+                                    1 => 0b10,
+                                    2 => 0b11,
+                                    _ => throw new AssembleOutOfRangeException(patch.Mode, tmpValue16, $"指定値: 0x{tmpValue16:x4}:{tmpValue16}")
                                 };
-                                replaceDic.Add(instructionRegister.MnemonicBitName, value8);
+                                bytes[patch.ByteIndex] |= (byte)(bits << patch.BitShift);
                             }
                             break;
                         case InstructionRegister.InstructionRegisterModeEnum.RestartValue:
                             {
-                                var tmpValue16 = AIMath.Calculation(stringValue, asmLoad, asmAddress).ConvertTo<UInt16>();
-                                var value8 = tmpValue16 switch
+                                var tmpValue16 = EvalUInt16(stringValue, asmLoad, asmAddress);
+                                byte bits = tmpValue16 switch
                                 {
-                                    0x00 => "000",
-                                    0x08 => "001",
-                                    0x10 => "010",
-                                    0x18 => "011",
-                                    0x20 => "100",
-                                    0x28 => "101",
-                                    0x30 => "110",
-                                    0x38 => "111",
-                                    _ => throw new AssembleOutOfRangeException(instructionRegister.InstructionRegisterMode, tmpValue16, $"指定値: 0x{tmpValue16:x4}:{tmpValue16}")
+                                    0x00 => 0b000,
+                                    0x08 => 0b001,
+                                    0x10 => 0b010,
+                                    0x18 => 0b011,
+                                    0x20 => 0b100,
+                                    0x28 => 0b101,
+                                    0x30 => 0b110,
+                                    0x38 => 0b111,
+                                    _ => throw new AssembleOutOfRangeException(patch.Mode, tmpValue16, $"指定値: 0x{tmpValue16:x4}:{tmpValue16}")
                                 };
-                                replaceDic.Add(instructionRegister.MnemonicBitName, value8);
+                                bytes[patch.ByteIndex] |= (byte)(bits << patch.BitShift);
                             }
                             break;
                         default:
                             throw new InvalidOperationException();
                     }
                 }
-            }
 
-            assembleResult.AssembledOPCodes = assembleResult.InstructionItem.OPCode.Select(m =>
-            {
-                foreach (var item in replaceDic)
-                {
-                    if (!string.IsNullOrEmpty(item.Key))
-                    {
-                        m = m.Replace(item.Key, item.Value);
-                    }
-                }
-                return m;
-            }).ToArray();
+                assembleResult.AssembledBytes = bytes;
+                return;
+            }
         }
 
         public virtual byte[] ToBin(AssembleResult assembleResult)
         {
-            return assembleResult?.AssembledOPCodes?.Select(m => Convert.ToByte(m, 2)).ToArray();
+            if (assembleResult == null)
+            {
+                return null;
+            }
+            if (assembleResult.AssembledBytes != null)
+            {
+                return assembleResult.AssembledBytes;
+            }
+            return assembleResult.AssembledOPCodes?.Select(m => Convert.ToByte(m, 2)).ToArray();
         }
 
         private static string ConvertTo2BaseString(int value, int length)

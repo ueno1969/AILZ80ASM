@@ -417,20 +417,34 @@ namespace AILZ80ASM.Assembler
         /// <returns></returns>
         private static string RemoveOperators(string labelName)
         {
-            var atmarkIndex = default(int);
-            while ((atmarkIndex = labelName.LastIndexOf(".@")) >= 0 &&
-                   AIMath.LabelOperatorStrings.Any(m => labelName.EndsWith(m, StringComparison.CurrentCultureIgnoreCase)))
+            var atmarkIndex = labelName.LastIndexOf(".@", StringComparison.Ordinal);
+            while (atmarkIndex >= 0 &&
+                   AIMath.EndsWithLabelOperator(labelName))
             {
                 labelName = labelName.Substring(0, atmarkIndex);
+                atmarkIndex = labelName.LastIndexOf(".@", StringComparison.Ordinal);
             }
 
             return labelName;
         }
 
 
+        internal AsmAddress? GetLabelAddress()
+        {
+            if (LineDetailExpansionItem != default)
+            {
+                return LineDetailExpansionItem.Address;
+            }
+            if (LineDetailItem != default)
+            {
+                return LineDetailItem.Address;
+            }
+            return default;
+        }
+
         public virtual void Calculation()
         {
-            InternalCalculation(AsmLoad, new List<Label>());
+            InternalCalculation(AsmLoad, null);
         }
 
         /// <summary>
@@ -441,6 +455,11 @@ namespace AILZ80ASM.Assembler
             InternalCalculation(AsmLoad, entryLabels);
         }
 
+        internal virtual bool TryCalculation(List<Label> entryLabels)
+        {
+            return InternalTryCalculation(AsmLoad, GetLabelAddress(), entryLabels);
+        }
+
         public virtual void PredictCalculation(UInt16 address)
         {
             Value = new AIValue(address, AIValue.ValueInt32TypeEnum.Hex);
@@ -449,17 +468,7 @@ namespace AILZ80ASM.Assembler
 
         protected void InternalCalculation(AsmLoad asmLoad, List<Label> entryLabels)
         {
-            var asmAddress = default(AsmAddress?);
-            if (LineDetailExpansionItem != default)
-            {
-                asmAddress = LineDetailExpansionItem.Address;
-            }
-            else if (LineDetailItem != default)
-            {
-                asmAddress = LineDetailItem.Address;
-            }
-
-            InternalCalculation(asmLoad, asmAddress, entryLabels);
+            InternalCalculation(asmLoad, GetLabelAddress(), entryLabels);
         }
 
         protected void InternalCalculation(AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
@@ -469,8 +478,55 @@ namespace AILZ80ASM.Assembler
                 return;
             }
 
+            if (ValueString == "$" && asmAddress.HasValue)
+            {
+                Value = new AIValue((int)asmAddress.Value.Program, AIValue.ValueInt32TypeEnum.Hex);
+                DataType = DataTypeEnum.Value;
+                return;
+            }
+
             Value = AIMath.Calculation(ValueString, asmLoad, asmAddress, entryLabels);
             DataType = DataTypeEnum.Value;
+        }
+
+        protected bool InternalTryCalculation(AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
+        {
+            if (DataType == DataTypeEnum.Value)
+            {
+                return true;
+            }
+            if (DataType != DataTypeEnum.None)
+            {
+                return false;
+            }
+
+            if (ValueString == "$")
+            {
+                if (asmAddress.HasValue)
+                {
+                    Value = new AIValue((int)asmAddress.Value.Program, AIValue.ValueInt32TypeEnum.Hex);
+                    DataType = DataTypeEnum.Value;
+                    return true;
+                }
+                if (LabelType == LabelTypeEnum.Adr &&
+                    asmLoad?.Share?.AsmSuperAssembleMode != null &&
+                    asmLoad.Share.AsmSuperAssembleMode.IsE0011 &&
+                    asmLoad.Share.AsmSuperAssembleMode.E0011_AddressDictionary.TryGetValue(LabelFullName, out var predictedAddress))
+                {
+                    PredictCalculation(predictedAddress);
+                    return true;
+                }
+                return false;
+            }
+
+            if (AIMath.TryCalculation(ValueString, asmLoad, asmAddress, entryLabels, out var calcValue))
+            {
+                Value = calcValue;
+                DataType = DataTypeEnum.Value;
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>

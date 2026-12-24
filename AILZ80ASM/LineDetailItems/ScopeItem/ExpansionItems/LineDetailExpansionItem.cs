@@ -1,5 +1,6 @@
 ﻿using AILZ80ASM.Assembler;
 using System;
+using System.Collections.Generic;
 
 namespace AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems
 {
@@ -12,6 +13,12 @@ namespace AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems
         public LineDetailExpansionItem(LineItem lineItem)
         {
             LineItem = lineItem;
+        }
+
+        internal virtual bool HasBinResult => false;
+
+        internal virtual void AppendBinResults(List<AsmResult> results)
+        {
         }
 
         public virtual AsmResult[] BinResults

@@ -21,15 +21,14 @@ namespace AILZ80ASM
 
         public void SaveLST(Stream stream, bool omitHeader)
         {
-            using var memoryStream = new MemoryStream();
-            using var streamWriter = new StreamWriter(memoryStream, AsmLoad.GetEncoding(AssembleLoad.AssembleOption.DecidedOutputEncodeMode));
+            using var streamWriter = new StreamWriter(stream, AsmLoad.GetEncoding(AssembleLoad.AssembleOption.DecidedOutputEncodeMode), bufferSize: 65536, leaveOpen: true);
 
             AssembleLoad.ListedFileClear();
             var lineIndex = 2;
             if (!omitHeader)
             {
                 var title = $";{ProductInfo.ProductLongName}, LST:{AssembleLoad.AssembleOption.ListMode}:{AssembleLoad.AssembleOption.TabSize}";
-                streamWriter.WriteLine(AsmList.CreateSource(title).ToString(AssembleLoad.AssembleOption.ListMode, AssembleLoad.AssembleOption.TabSize, AssembleLoad.AssembleOption.ListOmitBinaryFile));
+                AsmList.CreateSource(title).WriteTo(streamWriter, AssembleLoad.AssembleOption.ListMode, AssembleLoad.AssembleOption.TabSize, AssembleLoad.AssembleOption.ListOmitBinaryFile);
             }
 
             AssembleLoad.AssociateError();
@@ -39,8 +38,6 @@ namespace AILZ80ASM
                 item.SaveList(streamWriter, ref lineIndex);
             }
             streamWriter.Flush();
-            memoryStream.Position = 0;
-            memoryStream.CopyTo(stream);
         }
     }
 }

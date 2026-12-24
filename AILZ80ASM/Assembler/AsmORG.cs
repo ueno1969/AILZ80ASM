@@ -27,7 +27,7 @@ namespace AILZ80ASM.Assembler
         public List<LineDetailItem> ErrorLineDetailItems { get; private set; }
         public LineItem LineItem { get; private set; } = default;
         public ORGTypeEnum ORGType { get; private set; } = ORGTypeEnum.ORG;
-        public bool HasBinResult => LineDetailItems.Any(m => m.BinResults.Any());
+        public bool HasBinResult => LineDetailItems.Any(m => m.HasBinResult);
 
         public byte FillByte { get; internal set; }
 

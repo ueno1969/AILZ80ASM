@@ -545,6 +545,40 @@ namespace AILZ80ASM.Assembler
             return default;
         }
 
+        internal bool TryFindSingleLabelFast(string target, out Label foundLabel)
+        {
+            if (target.Length > 0 && target.IndexOf('.') < 0)
+            {
+                var targetAsmLoad = this;
+                while (targetAsmLoad != default)
+                {
+                    var s = targetAsmLoad.Scope;
+                    var labels = s.Labels;
+                    var globalName = s.GlobalLabelName;
+                    if (labels != null && globalName != null)
+                    {
+                        for (int i = 0; i < labels.Count; i++)
+                        {
+                            var label = labels[i];
+                            if (label.LabelLevel == Label.LabelLevelEnum.Label &&
+                                string.Equals(label.GlobalLabelName, globalName, StringComparison.OrdinalIgnoreCase) &&
+                                string.Equals(label.LabelName, target, StringComparison.OrdinalIgnoreCase))
+                            {
+                                foundLabel = label;
+                                return true;
+                            }
+                        }
+                    }
+                    targetAsmLoad = targetAsmLoad.ParentAsmLoad;
+                }
+                foundLabel = default;
+                return true;
+            }
+
+            foundLabel = default;
+            return false;
+        }
+
         public Label[] FindLabels(string target)
         {
             try

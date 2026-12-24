@@ -94,7 +94,7 @@ namespace AILZ80ASM.AILight
             TripleArgument,     // 引数 3
         }
 
-        private static readonly Dictionary<string, OperationTypeEnum> OperationTypeTable = new()
+        private static readonly Dictionary<string, OperationTypeEnum> OperationTypeTable = new(StringComparer.OrdinalIgnoreCase)
         {
             ["("] =        OperationTypeEnum.LeftParenthesis,
             [")"] =        OperationTypeEnum.RightParenthesis,
@@ -330,13 +330,30 @@ namespace AILZ80ASM.AILight
             RegexPatternSyntaxSuger_AL, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
         );
 
-        private string Value { get; set; } = "";
-        private int ValueInt32 { get; set; } = default(int);
-        private bool ValueBool { get; set; } = default(bool);
-        private string ValueString { get; set; } = default(string);
+        private string _value = "";
+        private string Value
+        {
+            get => _value ??= FormatInt32Value(ValueInt32, ValueInt32Type);
+            set => _value = value;
+        }
+        internal int ValueInt32 { get; private set; } = default(int);
+        internal bool ValueBool { get; private set; } = default(bool);
+        internal string ValueString { get; private set; } = default(string);
         private string ValueCharMap { get; set; } = default(string);
-        private byte[] ValueBytes { get; set; } = default(byte[]);
-        private OperationTypeEnum ValueOperation { get; set; } = OperationTypeEnum.None;
+        internal byte[] ValueBytes { get; private set; } = default(byte[]);
+        internal OperationTypeEnum ValueOperation { get; private set; } = OperationTypeEnum.None;
+
+        private static string FormatInt32Value(int value, ValueInt32TypeEnum valueInt32Type)
+        {
+            return valueInt32Type switch
+            {
+                ValueInt32TypeEnum.Dec => value.ToString(),
+                ValueInt32TypeEnum.Hex => $"${value:X4}",
+                ValueInt32TypeEnum.Oct => $"{Convert.ToString(value, 8)}o",
+                ValueInt32TypeEnum.Bin => $"%{Convert.ToString(value, 2)}",
+                _ => value.ToString(),
+            };
+        }
 
         /// <summary>
         /// 演算順位
@@ -349,24 +366,21 @@ namespace AILZ80ASM.AILight
         public AIValue(string value)
             : this(value, ValueTypeEnum.None)
         {
-            ValueType = ValueTypeEnum.None;
-            Value = value;
         }
 
         public AIValue(string value, ValueTypeEnum valueType)
         {
             ValueType = valueType;
-            Value = value;
-            if (valueType.HasFlag(ValueTypeEnum.Int32))
+            _value = value;
+            if ((valueType & ValueTypeEnum.Int32) != 0)
             {
                 ValueInt32 = Convert.ToInt32(value);
             }
-            if (valueType.HasFlag(ValueTypeEnum.Operation))
+            if ((valueType & ValueTypeEnum.Operation) != 0)
             {
-                ValueOperation = OperationTypeTable[value.ToLower()];
+                ValueOperation = OperationTypeTable[value];
             }
-            if (valueType.HasFlag(ValueTypeEnum.Char) ||
-                valueType.HasFlag(ValueTypeEnum.String))
+            if ((valueType & (ValueTypeEnum.Char | ValueTypeEnum.String)) != 0)
             {
                 ValueString = value;
             }
@@ -385,6 +399,81 @@ namespace AILZ80ASM.AILight
             }
         }
 
+        internal AIValue(OperationTypeEnum operationType, string symbol)
+        {
+            ValueType = ValueTypeEnum.Operation;
+            ValueOperation = operationType;
+            _value = symbol;
+        }
+
+        internal static bool TryMatchSymbolOperation(ReadOnlySpan<char> target, out string symbol, out OperationTypeEnum opType)
+        {
+            if (target.IsEmpty)
+            {
+                symbol = "";
+                opType = OperationTypeEnum.None;
+                return false;
+            }
+
+            char c0 = target[0];
+            char c1 = target.Length > 1 ? target[1] : '\0';
+            switch (c0)
+            {
+                case '(': symbol = "("; opType = OperationTypeEnum.LeftParenthesis; return true;
+                case ')': symbol = ")"; opType = OperationTypeEnum.RightParenthesis; return true;
+                case '~': symbol = "~"; opType = OperationTypeEnum.BitwiseComplement; return true;
+                case '*': symbol = "*"; opType = OperationTypeEnum.Multiplication; return true;
+                case '/': symbol = "/"; opType = OperationTypeEnum.Division; return true;
+                case '%': symbol = "%"; opType = OperationTypeEnum.Remainder; return true;
+                case '+': symbol = "+"; opType = OperationTypeEnum.Addition; return true;
+                case '-': symbol = "-"; opType = OperationTypeEnum.Subtraction; return true;
+                case '^': symbol = "^"; opType = OperationTypeEnum.Xor; return true;
+                case '?': symbol = "?"; opType = OperationTypeEnum.Ternary_Question; return true;
+                case ':': symbol = ":"; opType = OperationTypeEnum.Ternary_Colon; return true;
+                case '!':
+                    if (c1 == '=') { symbol = "!="; opType = OperationTypeEnum.NotEqual; return true; }
+                    symbol = "!"; opType = OperationTypeEnum.Negation; return true;
+                case '<':
+                    if (c1 == '<') { symbol = "<<"; opType = OperationTypeEnum.LeftShift; return true; }
+                    if (c1 == '=') { symbol = "<="; opType = OperationTypeEnum.LessEqual; return true; }
+                    symbol = "<"; opType = OperationTypeEnum.Less; return true;
+                case '>':
+                    if (c1 == '>') { symbol = ">>"; opType = OperationTypeEnum.RightShift; return true; }
+                    if (c1 == '=') { symbol = ">="; opType = OperationTypeEnum.GreaterEqual; return true; }
+                    symbol = ">"; opType = OperationTypeEnum.Greater; return true;
+                case '=':
+                    if (c1 == '=') { symbol = "=="; opType = OperationTypeEnum.Equal; return true; }
+                    break;
+                case '&':
+                    if (c1 == '&') { symbol = "&&"; opType = OperationTypeEnum.ConditionalAnd; return true; }
+                    symbol = "&"; opType = OperationTypeEnum.And; return true;
+                case '|':
+                    if (c1 == '|') { symbol = "||"; opType = OperationTypeEnum.ConditionalOr; return true; }
+                    symbol = "|"; opType = OperationTypeEnum.Or; return true;
+            }
+
+            symbol = "";
+            opType = OperationTypeEnum.None;
+            return false;
+        }
+
+        internal static bool IsWordOperationStartChar(char ch)
+        {
+            switch (ch)
+            {
+                case 'l': case 'L': // low
+                case 'h': case 'H': // high
+                case 'e': case 'E': // exists
+                case 't': case 'T': // text
+                case 'f': case 'F': // forward, far
+                case 'b': case 'B': // backward
+                case 'n': case 'N': // near
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         /// <summary>
         /// 演算子を抜き出す
         /// </summary>
@@ -393,20 +482,17 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static bool TryParseFormula(ref string target, out string resultFormula)
         {
-            var matchOperation = CompiledRegexPatternOperation.Match(target);
-            if (!matchOperation.Success)
+            if (TryMatchSymbolOperation(target.AsSpan(), out var symbol, out _))
+            {
+                resultFormula = symbol;
+                target = target.Substring(symbol.Length).TrimStart();
+                return true;
+            }
+
+            if (target.Length == 0 || !IsWordOperationStartChar(target[0]))
             {
                 resultFormula = "";
                 return false;
-            }
-
-            // 記号のみチェック
-            var matchSymbol = CompiledRegexPatternSymbolOperation.Match(target);
-            if (matchSymbol.Success)
-            {
-                resultFormula = matchSymbol.Groups["operation"].Value;
-                target = target.Substring(resultFormula.Length).TrimStart();
-                return true;
             }
 
             // 文字列演算子のチェック
@@ -429,10 +515,8 @@ namespace AILZ80ASM.AILight
                 
                 if (!string.IsNullOrEmpty(nextTarget))
                 {
-                    var matchNextSymbol = CompiledRegexPatternSymbolOperation.Match(nextTarget);
-                    if (matchNextSymbol.Success)
+                    if (TryMatchSymbolOperation(nextTarget.AsSpan(), out _, out var operationType))
                     {
-                        var operationType = OperationTypeTable[matchNextSymbol.Groups["operation"].Value.ToLower()];
                         var operationArgument = OperationArgumentType[operationType];
                         if (operationType == OperationTypeEnum.Addition ||
                             operationType == OperationTypeEnum.Subtraction)
@@ -474,6 +558,20 @@ namespace AILZ80ASM.AILight
         /// <exception cref="InvalidAIMathException"></exception>
         public static bool TryParseFunction(ref string target, out string resultFunction)
         {
+            if (target.Length < 3)
+            {
+                resultFunction = "";
+                return false;
+            }
+
+            char c0 = target[0];
+            if (!((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z') || (c0 >= '0' && c0 <= '9') || c0 == '_') ||
+                target.IndexOf('(') <= 0)
+            {
+                resultFunction = "";
+                return false;
+            }
+
             var functionName = default(string);
 
             var matched = CompiledRegexPatternFunction.Match(target);
@@ -541,27 +639,31 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static bool TryParseSyntaxSuger(ref string target, out string[] resultValues)
         {
-            var matched = CompiledRegexPatternSyntaxSuger_AL.Match(target);
-            if (matched.Success)
+            if (target.Length >= 4 && target[0] == '.' && target[1] == '@' && target[2] == '@')
             {
-                var direction = matched.Groups["direction"].Value;
-                switch (direction)
+                switch (target[3])
                 {
-                    case "B":
+                    case 'B':
                         target = target.Substring(4).TrimStart();
                         resultValues = new[] { ".@@.@B" };
                         return true;
-                    case "F":
+                    case 'F':
                         target = target.Substring(4).TrimStart();
                         resultValues = new[] { ".@@.@F" };
                         return true;
-                    default:
-                        resultValues = default(string[]);
-                        return false;
                 }
             }
             resultValues = default(string[]);
             return false;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool IsValueTokenChar(char ch)
+        {
+            return (ch >= 'a' && ch <= 'z') ||
+                   (ch >= 'A' && ch <= 'Z') ||
+                   (ch >= '0' && ch <= '9') ||
+                   ch == '_' || ch == '$' || ch == '#' || ch == '@' || ch == '.';
         }
 
         /// <summary>
@@ -571,12 +673,17 @@ namespace AILZ80ASM.AILight
         /// <param name="resultValue"></param>
         /// <returns></returns>
         public static bool TryParseValue(ref string target, out string resultValue)
-        { 
-            var matched = CompiledRegexPatternValue.Match(target);
-            if (matched.Success)
+        {
+            int i = 0;
+            int len = target.Length;
+            while (i < len && IsValueTokenChar(target[i]))
             {
-                resultValue = matched.Groups["value"].Value;
-                target = target.Substring(resultValue.Length).TrimStart();
+                i++;
+            }
+            if (i > 0)
+            {
+                resultValue = target.Substring(0, i);
+                target = target.Substring(i).TrimStart();
                 return true;
             }
 
@@ -591,7 +698,7 @@ namespace AILZ80ASM.AILight
         public AIValue(bool value)
         {
             ValueType = ValueTypeEnum.Bool;
-            Value = value.ToString();
+            _value = value ? "True" : "False";
             ValueBool = value;
         }
 
@@ -608,22 +715,23 @@ namespace AILZ80ASM.AILight
         {
             ValueType = ValueTypeEnum.Int32;
             ValueInt32Type = valueInt32Type;
-            Value = valueInt32Type switch
-            {
-                ValueInt32TypeEnum.Dec => value.ToString(),
-                ValueInt32TypeEnum.Hex => $"${value:X4}",
-                ValueInt32TypeEnum.Oct => $"{Convert.ToString(value, 8)}o",
-                ValueInt32TypeEnum.Bin => $"%{Convert.ToString(value, 2)}",
-                _ => value.ToString(),
-            }; ;
+            _value = null;
+            ValueInt32 = value;
+        }
+
+        internal AIValue(string rawValue, int value, ValueInt32TypeEnum valueInt32Type)
+        {
+            ValueType = ValueTypeEnum.Int32;
+            ValueInt32Type = valueInt32Type;
+            _value = rawValue;
             ValueInt32 = value;
         }
 
         public AIValue(char value)
         {
             ValueType = ValueTypeEnum.Char;
-            Value = value.ToString();
-            ValueString = Value;
+            _value = value.ToString();
+            ValueString = _value;
         }
 
         public AIValue(AIValue value1, AIValue value2)
@@ -634,179 +742,186 @@ namespace AILZ80ASM.AILight
         public bool TryParse<T>(out T resultValue)
             where T : struct
         {
-            try
+            return TryConvertTo(out resultValue);
+        }
+
+        internal bool TryConvertTo<T>(out T resultValue)
+        {
+            if (typeof(T) == typeof(int))
             {
-                resultValue = ConvertTo<T>();
-                return true;
-            }
-            catch
-            {
-                resultValue = default(T);
+                if ((ValueType & ValueTypeEnum.Int32) != 0)
+                {
+                    int v = ValueInt32;
+                    resultValue = Unsafe.As<int, T>(ref v);
+                    return true;
+                }
+                resultValue = default;
                 return false;
             }
+            if (typeof(T) == typeof(UInt32))
+            {
+                if ((ValueType & ValueTypeEnum.Int32) != 0)
+                {
+                    UInt32 v = (UInt32)ValueInt32;
+                    resultValue = Unsafe.As<UInt32, T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+            if (typeof(T) == typeof(UInt16))
+            {
+                if ((ValueType & ValueTypeEnum.Int32) != 0 &&
+                    ValueInt32 >= -65536 && ValueInt32 <= UInt16.MaxValue)
+                {
+                    UInt16 v = (UInt16)ValueInt32;
+                    resultValue = Unsafe.As<UInt16, T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+            if (typeof(T) == typeof(byte))
+            {
+                if ((ValueType & ValueTypeEnum.Int32) != 0 &&
+                    ValueInt32 >= -256 && ValueInt32 <= byte.MaxValue)
+                {
+                    byte v = (byte)ValueInt32;
+                    resultValue = Unsafe.As<byte, T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+            if (typeof(T) == typeof(bool))
+            {
+                if ((ValueType & ValueTypeEnum.Bool) != 0)
+                {
+                    bool v = ValueBool;
+                    resultValue = Unsafe.As<bool, T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+            if (typeof(T) == typeof(string))
+            {
+                if ((ValueType & ValueTypeEnum.String) != 0)
+                {
+                    string v = ValueString;
+                    resultValue = Unsafe.As<string, T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+            if (typeof(T) == typeof(char))
+            {
+                if ((ValueType & ValueTypeEnum.Char) != 0 && ValueString.Length == 1)
+                {
+                    char v = ValueString[0];
+                    resultValue = Unsafe.As<char, T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+            if (typeof(T) == typeof(byte[]))
+            {
+                if ((ValueType & ValueTypeEnum.Bytes) != 0)
+                {
+                    byte[] v = ValueBytes;
+                    resultValue = Unsafe.As<byte[], T>(ref v);
+                    return true;
+                }
+                if ((ValueType & ValueTypeEnum.Int32) != 0)
+                {
+                    byte[] v = new[] { (byte)ValueInt32 };
+                    resultValue = Unsafe.As<byte[], T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+            if (typeof(T) == typeof(UInt16[]))
+            {
+                if ((ValueType & ValueTypeEnum.Bytes) != 0)
+                {
+                    var arr = ValueBytes.Select(m => (UInt16)m).ToArray();
+                    resultValue = Unsafe.As<UInt16[], T>(ref arr);
+                    return true;
+                }
+                if ((ValueType & ValueTypeEnum.Int32) != 0)
+                {
+                    UInt16[] v = new[] { (UInt16)ValueInt32 };
+                    resultValue = Unsafe.As<UInt16[], T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+            if (typeof(T) == typeof(object))
+            {
+                if ((ValueType & ValueTypeEnum.Int32) != 0)
+                {
+                    object v = ValueInt32;
+                    resultValue = Unsafe.As<object, T>(ref v);
+                    return true;
+                }
+                if ((ValueType & ValueTypeEnum.Bytes) != 0)
+                {
+                    object v = string.Join(',', ValueBytes.Select(m => $"{m:X2}"));
+                    resultValue = Unsafe.As<object, T>(ref v);
+                    return true;
+                }
+                if ((ValueType & ValueTypeEnum.String) != 0)
+                {
+                    object v = ValueString;
+                    resultValue = Unsafe.As<object, T>(ref v);
+                    return true;
+                }
+                if ((ValueType & ValueTypeEnum.Bool) != 0)
+                {
+                    object v = ValueBool ? "#TRUE" : "#FALSE";
+                    resultValue = Unsafe.As<object, T>(ref v);
+                    return true;
+                }
+                resultValue = default;
+                return false;
+            }
+
+            resultValue = default;
+            return false;
         }
 
         public string OriginalValue => Value;
 
         public T ConvertTo<T>()
         {
-            return AsmException.TryCatch(Error.ErrorCodeEnum.E0004, Value, () =>
+            if (TryConvertTo<T>(out var result))
             {
-                if (typeof(T) == typeof(int))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Int32))
-                    {
-                        return (T)(dynamic)ValueInt32;
-                    }
-                    throw new InvalidAIValueException("int型に変換できません。");
-                }
-                else if (typeof(T) == typeof(UInt32))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Int32))
-                    {
-                        if (ValueInt32 < 0)
-                        {
-                            return (T)(dynamic)(UInt32)(UInt32.MaxValue + ValueInt32 + 1);
-                        }
-                        else
-                        {
-                            return (T)(dynamic)(UInt32)(ValueInt32 & UInt32.MaxValue);
-                        }
-                    }
-                    throw new InvalidAIValueException("32ビット数値型に変換できません。");
-                }
-                else if (typeof(T) == typeof(UInt16))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Int32))
-                    {
-                        //有効範囲チェック
-                        if (ValueInt32 < ((UInt16.MaxValue + 1) * -1) || ValueInt32 > UInt16.MaxValue)
-                        {
-                            throw new InvalidAIValueException("16ビット数値型に変換できません。");
-                        }
+                return result;
+            }
 
-                        if (ValueInt32 < 0)
-                        {
-                            return (T)(dynamic)(UInt16)(UInt16.MaxValue + ValueInt32 + 1);
-                        }
-                        else
-                        {
-                            return (T)(dynamic)(UInt16)(ValueInt32 & UInt16.MaxValue);
-                        }
-                    }
-                    throw new InvalidAIValueException("16ビット数値型に変換できません。");
-                }
-                else if (typeof(T) == typeof(byte))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Int32))
-                    {
-                        //有効範囲チェック
-                        if (ValueInt32 < ((byte.MaxValue + 1) * -1) || ValueInt32 > byte.MaxValue)
-                        {
-                            throw new InvalidAIValueException("8ビット数値型に変換できません。");
-                        }
+            return ThrowConvertToError<T>();
+        }
 
-                        if (ValueInt32 < 0)
-                        {
-                            return (T)(dynamic)(byte)(byte.MaxValue + ValueInt32 + 1);
-                        }
-                        else
-                        {
-                            return (T)(dynamic)(byte)(ValueInt32 & byte.MaxValue);
-                        }
-                    }
-                    throw new InvalidAIValueException("8ビット数値型に変換できません。");
-                }
-                else if (typeof(T) == typeof(bool))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Bool))
-                    {
-                        return (T)(dynamic)ValueBool;
-                    }
-                    throw new InvalidAIValueException("Bool型に変換できません。");
-                }
-                else if (typeof(T) == typeof(string))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.String))
-                    {
-                        return (T)(dynamic)ValueString;
-                    }
-                    throw new InvalidAIValueException("String型に変換できません。");
-                }
-                else if (typeof(T) == typeof(char))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Char) && ValueString.Length == 1)
-                    {
-                        return (T)(dynamic)ValueString[0];
-                    }
-                    throw new InvalidAIValueException("Char型に変換できません。");
-                }
-                else if (typeof(T) == typeof(byte[]))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Bytes))
-                    {
-                        return (T)(dynamic)ValueBytes;
-                    }
-                    else if (ValueType.HasFlag(ValueTypeEnum.Int32))
-                    {
-                        if (ValueInt32 < 0)
-                        {
-                            return (T)(dynamic)new[] { (byte)(byte.MaxValue + ValueInt32 + 1) };
-                        }
-                        else
-                        {
-                            return (T)(dynamic)new[] { (byte)(ValueInt32 & byte.MaxValue) };
-                        }
-                    }
-                    throw new InvalidAIValueException("8ビット数値型の配列に変換できません。");
-                }
-                else if (typeof(T) == typeof(UInt16[]))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Bytes))
-                    {
-                        return (T)(dynamic)ValueBytes.Select(m => (UInt16)m).ToArray();
-                    }
-                    else if (ValueType.HasFlag(ValueTypeEnum.Int32))
-                    {
-                        if (ValueInt32 < 0)
-                        {
-                            return (T)(dynamic)new[] { (UInt16)(UInt16.MaxValue + ValueInt32 + 1) };
-                        }
-                        else
-                        {
-                            return (T)(dynamic)new[] { (UInt16)(ValueInt32 & UInt16.MaxValue) };
-                        }
-                    }
-                    throw new InvalidAIValueException("16ビット数値型の配列に変換できません。");
-                }
-                else if ((typeof(T) == typeof(object)))
-                {
-                    if (ValueType.HasFlag(ValueTypeEnum.Int32))
-                    {
-                        return (T)(dynamic)ValueInt32;
-                    }
-                    else if (ValueType.HasFlag(ValueTypeEnum.Bytes))
-                    {
-                        return (T)(dynamic)string.Join(',', ValueBytes.Select(m => $"{m:X2}"));
-                    }
-                    else if (ValueType.HasFlag(ValueTypeEnum.String))
-                    {
-                        return (T)(dynamic)ValueString;
-                    }
-                    else if (ValueType.HasFlag(ValueTypeEnum.Bool))
-                    {
-                        return (T)(dynamic)(ValueBool ? "#TRUE" : "#FALSE");
-                    }
-                    else
-                    {
-                        throw new InvalidAIValueException("値に変換できません。");
-                    }
-                }
-                else
-                {
-                    throw new NotImplementedException();
-                }
-            });
+        private T ThrowConvertToError<T>()
+        {
+            string message;
+            if (typeof(T) == typeof(int)) message = "int型に変換できません。";
+            else if (typeof(T) == typeof(UInt32)) message = "32ビット数値型に変換できません。";
+            else if (typeof(T) == typeof(UInt16)) message = "16ビット数値型に変換できません。";
+            else if (typeof(T) == typeof(byte)) message = "8ビット数値型に変換できません。";
+            else if (typeof(T) == typeof(bool)) message = "Bool型に変換できません。";
+            else if (typeof(T) == typeof(string)) message = "String型に変換できません。";
+            else if (typeof(T) == typeof(char)) message = "Char型に変換できません。";
+            else if (typeof(T) == typeof(byte[])) message = "8ビット数値型の配列に変換できません。";
+            else if (typeof(T) == typeof(UInt16[])) message = "16ビット数値型の配列に変換できません。";
+            else if (typeof(T) == typeof(object)) message = "値に変換できません。";
+            else message = $"演算対象:{Value}";
+
+            throw new ErrorAssembleException(Error.ErrorCodeEnum.E0004, message);
         }
 
         /// <summary>
@@ -835,7 +950,19 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public bool Equals(AIValue value)
         {
-            var aiValue = AIValue.Equal(this, value, default(AsmLoad), default(AsmAddress?), new List<Label>());
+            if (ValueType != ValueTypeEnum.None && ValueType != ValueTypeEnum.Function &&
+                value.ValueType != ValueTypeEnum.None && value.ValueType != ValueTypeEnum.Function)
+            {
+                if ((ValueType & ValueTypeEnum.String) != 0 && (value.ValueType & ValueTypeEnum.String) != 0)
+                    return ValueString == value.ValueString;
+                if ((ValueType & ValueTypeEnum.Int32) != 0 && (value.ValueType & ValueTypeEnum.Int32) != 0)
+                    return ValueInt32 == value.ValueInt32;
+                if ((ValueType & ValueTypeEnum.Bool) != 0 && (value.ValueType & ValueTypeEnum.Bool) != 0)
+                    return ValueBool == value.ValueBool;
+                if ((ValueType & ValueTypeEnum.Bytes) != 0 && (value.ValueType & ValueTypeEnum.Bytes) != 0)
+                    return ValueBytes.AsSpan().SequenceEqual(value.ValueBytes);
+            }
+            var aiValue = AIValue.Equal(this, value, default(AsmLoad), default(AsmAddress?), null);
             return aiValue.ValueBool;
         }
 
@@ -888,7 +1015,7 @@ namespace AILZ80ASM.AILight
         /// <param name="asmAddress"></param>
         public void SetValue(AsmLoad asmLoad, AsmAddress? asmAddress)
         {
-            SetValue(asmLoad, asmAddress, new List<Label>());
+            SetValue(asmLoad, asmAddress, null);
         }
 
         /// <summary>
@@ -917,111 +1044,215 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public bool TrySetValue(AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            try
+            switch (ValueType)
             {
-                SetValue(asmLoad, asmAddress, entryLabels);
+                case ValueTypeEnum.None:
+                    return TrySetValueForNone(asmLoad, asmAddress, entryLabels);
+                case ValueTypeEnum.Function:
+                    try
+                    {
+                        SetValueForFunction(asmLoad, asmAddress);
+                        return true;
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                default:
+                    return true;
+            }
+        }
+
+        private void CopyFrom(AIValue value)
+        {
+            ValueType = value.ValueType;
+            ValueInt32 = value.ValueInt32;
+            ValueInt32Type = value.ValueInt32Type;
+            ValueBool = value.ValueBool;
+            ValueString = value.ValueString;
+            ValueBytes = value.ValueBytes;
+            ValueOperation = value.ValueOperation;
+        }
+
+        private bool TrySetValueForNone(AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
+        {
+            var raw = _value ?? "";
+            var span = raw.AsSpan();
+
+            if (TryParseNumberLiteral(span, out var intType, out var intVal, out var isOverflow))
+            {
+                if (isOverflow)
+                {
+                    return false;
+                }
+                ValueType = ValueTypeEnum.Int32;
+                ValueInt32Type = intType;
+                ValueInt32 = intVal;
                 return true;
             }
-            catch
+
+            if (raw.Length > 0 && (raw[0] == '\"' || raw[0] == '\'' || raw[0] == '@'))
+            {
+                try
+                {
+                    if (AIString.TryParseCharMap(raw, asmLoad, out var charMap, out var resultString, out var validEscapeSequence))
+                    {
+                        if (!validEscapeSequence)
+                        {
+                            return false;
+                        }
+                        ApplyCharMapValue(raw, asmLoad, charMap, resultString);
+                        return true;
+                    }
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            if (raw == "$")
+            {
+                if (!asmAddress.HasValue)
+                {
+                    return false;
+                }
+                ValueType = ValueTypeEnum.Int32;
+                ValueInt32Type = ValueInt32TypeEnum.Hex;
+                ValueInt32 = (int)asmAddress.Value.Program;
+                return true;
+            }
+
+            if (raw == "$$")
+            {
+                if (!asmAddress.HasValue || (asmLoad != default && !asmAddress.Value.Output.HasValue))
+                {
+                    return false;
+                }
+                ValueType = ValueTypeEnum.Int32;
+                ValueInt32Type = ValueInt32TypeEnum.Hex;
+                ValueInt32 = (int)asmAddress.Value.Output;
+                return true;
+            }
+
+            if (raw.Length == 5 && raw[0] == '#' && string.Equals(raw, "#TRUE", StringComparison.OrdinalIgnoreCase))
+            {
+                ValueType = ValueTypeEnum.Bool;
+                ValueBool = true;
+                return true;
+            }
+
+            if (raw.Length == 6 && raw[0] == '#' && string.Equals(raw, "#FALSE", StringComparison.OrdinalIgnoreCase))
+            {
+                ValueType = ValueTypeEnum.Bool;
+                ValueBool = false;
+                return true;
+            }
+
+            if (asmLoad == default)
             {
                 return false;
+            }
+
+            Label label;
+            if (asmLoad.TryFindSingleLabelFast(raw, out var fastLabel))
+            {
+                if (fastLabel == default)
+                {
+                    return false;
+                }
+                label = fastLabel;
+            }
+            else
+            {
+                var labels = asmLoad.FindLabels(raw);
+                if (labels.Length != 1)
+                {
+                    return false;
+                }
+                label = labels[0];
+            }
+            if (entryLabels != null && entryLabels.Any(m => m == label))
+            {
+                return false;
+            }
+
+            if (label.DataType != Label.DataTypeEnum.Value)
+            {
+                entryLabels ??= new List<Label>(4);
+                entryLabels.Add(label);
+                try
+                {
+                    if (!label.TryCalculation(entryLabels))
+                    {
+                        return false;
+                    }
+                }
+                finally
+                {
+                    entryLabels.RemoveAt(entryLabels.Count - 1);
+                }
+            }
+
+            CopyFrom(label.Value);
+            return true;
+        }
+
+        private void ApplyCharMapValue(string raw, AsmLoad asmLoad, string charMap, string resultString)
+        {
+            ValueCharMap = charMap;
+            ValueString = resultString;
+            ValueType |= ValueTypeEnum.Bytes;
+            if (AIString.IsChar(raw, asmLoad))
+            {
+                ValueType |= ValueTypeEnum.Char;
+                ValueBytes = AIString.GetBytesByChar(raw, asmLoad);
+            }
+            else
+            {
+                ValueType |= ValueTypeEnum.String;
+                ValueBytes = AIString.GetBytesByString(raw, asmLoad);
+            }
+
+            if (ValueBytes.Length > 0 && ValueBytes.Length <= 2)
+            {
+                ValueType |= ValueTypeEnum.Int32;
+                ValueInt32Type = ValueInt32TypeEnum.Hex;
+                if (ValueBytes.Length == 2)
+                {
+                    ValueInt32 = ValueBytes[0] * 256 + ValueBytes[1];
+                }
+                else
+                {
+                    ValueInt32 = ValueBytes[0];
+                }
             }
         }
 
         private void SetValueForNone(AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            if (TryParse16(Value, out var result16))
+            var raw = _value ?? "";
+            if (TryParseNumberLiteral(raw.AsSpan(), out var intType, out var intVal, out var isOverflow))
             {
-                // 16進数
-                try
+                if (isOverflow)
                 {
-                    ValueType = ValueTypeEnum.Int32;
-                    ValueInt32Type = ValueInt32TypeEnum.Hex;
-                    ValueInt32 = Convert.ToInt32(result16, 16);
+                    throw new InvalidAIValueException($"数値に変換できませんでした。[{raw}]");
                 }
-                catch
-                {
-                    throw new InvalidAIValueException($"数値に変換できませんでした。[{Value}]");
-                }
+                ValueType = ValueTypeEnum.Int32;
+                ValueInt32Type = intType;
+                ValueInt32 = intVal;
             }
-            else if (TryParse2(Value, out var result2))
-            {
-                // 2進数
-                try
-                {
-                    ValueType = ValueTypeEnum.Int32;
-                    ValueInt32Type = ValueInt32TypeEnum.Bin;
-                    ValueInt32 = Convert.ToInt32(result2, 2);
-                }
-                catch
-                {
-                    throw new InvalidAIValueException($"数値に変換できませんでした。[{Value}]");
-                }
-            }
-            else if (TryParse8(Value, out var result8))
-            {
-                // 8進数
-                try
-                {
-                    ValueType = ValueTypeEnum.Int32;
-                    ValueInt32Type = ValueInt32TypeEnum.Oct;
-                    ValueInt32 = Convert.ToInt32(result8, 8);
-                }
-                catch
-                {
-                    throw new InvalidAIValueException($"数値に変換できませんでした。[{Value}]");
-                }
-            }
-            else if (TryParse10(Value, out var result10))
-            {
-                // 10進数
-                try
-                {
-                    ValueType = ValueTypeEnum.Int32;
-                    ValueInt32Type = ValueInt32TypeEnum.Dec;
-                    ValueInt32 = Convert.ToInt32(result10, 10);
-                }
-                catch
-                {
-                    throw new InvalidAIValueException($"数値に変換できませんでした。[{Value}]");
-                }
-            }
-            else if (AIString.TryParseCharMap(Value, asmLoad, out var charMap, out var resultString, out var validEscapeSequence))
+            else if (raw.Length > 0 && (raw[0] == '\"' || raw[0] == '\'' || raw[0] == '@') &&
+                     AIString.TryParseCharMap(raw, asmLoad, out var charMap, out var resultString, out var validEscapeSequence))
             {
                 if (!validEscapeSequence)
                 {
-                    throw new InvalidAIStringEscapeSequenceException($"有効なエスケープシーケンスではありません。[{Value}]", Value);
+                    throw new InvalidAIStringEscapeSequenceException($"有効なエスケープシーケンスではありません。[{raw}]", raw);
                 }
 
-                ValueCharMap = charMap;
-                ValueString = resultString;
-                ValueType |= ValueTypeEnum.Bytes;
-                if (AIString.IsChar(Value, asmLoad))
-                {
-                    ValueType |= ValueTypeEnum.Char;
-                    ValueBytes = AIString.GetBytesByChar(Value, asmLoad);
-                }
-                else
-                {
-                    ValueType |= ValueTypeEnum.String;
-                    ValueBytes = AIString.GetBytesByString(Value, asmLoad);
-                }
-
-                if (ValueBytes.Length > 0 && ValueBytes.Length <= 2)
-                {
-                    ValueType |= ValueTypeEnum.Int32;
-                    ValueInt32Type = ValueInt32TypeEnum.Hex;
-                    if (ValueBytes.Length == 2)
-                    {
-                        ValueInt32 = ValueBytes[0] * 256 + ValueBytes[1];
-                    }
-                    else
-                    {
-                        ValueInt32 = ValueBytes[0];
-                    }
-                }
+                ApplyCharMapValue(raw, asmLoad, charMap, resultString);
             }
-            else if (Value == "$")
+            else if (raw == "$")
             {
                 if (!asmAddress.HasValue)
                 {
@@ -1032,15 +1263,13 @@ namespace AILZ80ASM.AILight
                 ValueInt32Type = ValueInt32TypeEnum.Hex;
                 ValueInt32 = (int)asmAddress.Value.Program;
             }
-            else if (Value == "$$")
+            else if (raw == "$$")
             {
                 if (!asmAddress.HasValue)
                 {
                     throw new ArgumentNullException(nameof(asmAddress));
                 }
 
-                // PreAssemble中のアウトプット・ロケーションカウンターは参照できない
-                //if (asmLoad != default && asmLoad.Share.AsmStep == AsmLoadShare.AsmStepEnum.PreAssemble)
                 if (asmLoad != default && !asmAddress.Value.Output.HasValue)
                 {
                     // アウトプットアドレスが確定していない
@@ -1052,12 +1281,12 @@ namespace AILZ80ASM.AILight
                 ValueInt32Type = ValueInt32TypeEnum.Hex;
                 ValueInt32 = (int)asmAddress.Value.Output;
             }
-            else if (string.Compare(Value, "#TRUE", true) == 0)
+            else if (raw.Length == 5 && raw[0] == '#' && string.Equals(raw, "#TRUE", StringComparison.OrdinalIgnoreCase))
             {
                 ValueType = ValueTypeEnum.Bool;
                 ValueBool = true;
             }
-            else if (string.Compare(Value, "#FALSE", true) == 0)
+            else if (raw.Length == 6 && raw[0] == '#' && string.Equals(raw, "#FALSE", StringComparison.OrdinalIgnoreCase))
             {
                 ValueType = ValueTypeEnum.Bool;
                 ValueBool = false;
@@ -1069,90 +1298,91 @@ namespace AILZ80ASM.AILight
                     throw new ArgumentNullException(nameof(asmLoad));
                 }
 
-                // Label
-                var macroValue = MacroValueEnum.None;
-                var tmpLabel = Value;
-                var labels = asmLoad.FindLabels(tmpLabel);
-                if (labels.Length > 1)
+                Label label;
+                if (asmLoad.TryFindSingleLabelFast(raw, out var fastLabel))
                 {
-                    if (labels.Any(m => m.LabelLevel == Label.LabelLevelEnum.AnonLabel))
-                    {
-                        throw new InvalidAIValueLabelAmbiguousException(InvalidAIValueLabelAmbiguousException.LabelType.Anonymous, "");
-                    }
-                    else
-                    {
-                        throw new InvalidAIValueLabelAmbiguousException(InvalidAIValueLabelAmbiguousException.LabelType.Normal, string.Join(", ", labels.Select(m => m.LabelShortName)));
-                    }
-                }
-                var label = labels.FirstOrDefault();
-
-                if (macroValue == MacroValueEnum.Exists)
-                {
-                    // ラベルの存在チェックなので、それに合わせて応答を返す
-                    ValueType = ValueTypeEnum.Bool;
-                    ValueBool = (label != default);
+                    label = fastLabel;
                 }
                 else
                 {
-                    if (label == default)
+                    var labels = asmLoad.FindLabels(raw);
+                    if (labels.Length > 1)
                     {
-                        throw new InvalidAIValueException($"未定義:{Value}");
+                        if (labels.Any(m => m.LabelLevel == Label.LabelLevelEnum.AnonLabel))
+                        {
+                            throw new InvalidAIValueLabelAmbiguousException(InvalidAIValueLabelAmbiguousException.LabelType.Anonymous, "");
+                        }
+                        else
+                        {
+                            throw new InvalidAIValueLabelAmbiguousException(InvalidAIValueLabelAmbiguousException.LabelType.Normal, string.Join(", ", labels.Select(m => m.LabelShortName)));
+                        }
+                    }
+                    label = labels.Length == 1 ? labels[0] : default;
+                }
+
+                if (label == default)
+                {
+                    throw new InvalidAIValueException($"未定義:{raw}");
+                }
+
+                // 再エントリーチェック
+                if (entryLabels != null && entryLabels.Any(m => m == label))
+                {
+                    throw new CircularReferenceException($"ラベル:{raw}");
+                }
+
+                if (label.DataType != Label.DataTypeEnum.Value)
+                {
+                    if (label.LabelType == Label.LabelTypeEnum.Adr &&
+                        label.ValueString == "$" &&
+                        !label.GetLabelAddress().HasValue)
+                    {
+                        if (asmLoad.Share.AsmSuperAssembleMode.IsE0011 &&
+                            asmLoad.Share.AsmSuperAssembleMode.E0011_AddressDictionary.TryGetValue(label.LabelFullName, out var predictedAddress))
+                        {
+                            label.PredictCalculation(predictedAddress);
+                        }
+                        else
+                        {
+                            throw new UnresolvedProgramAddressException(label);
+                        }
                     }
                     else
                     {
-                        if (macroValue != MacroValueEnum.Text)
+                        entryLabels ??= new List<Label>(4);
+                        entryLabels.Add(label);
+                        try
                         {
-                            // 再エントリーチェック
-                            if (entryLabels.Any(m => m == label))
+                            label.Calculation(entryLabels);
+                        }
+                        catch (ErrorAssembleException)
+                        {
+                            if (label.LabelType == Label.LabelTypeEnum.Adr &&
+                                label.ValueString == "$")
                             {
-                                throw new CircularReferenceException($"ラベル:{Value}");
-
-                            }
-                            else
-                            {
-                                entryLabels.Add(label);
-                            }
-
-                            try
-                            {
-                                label.Calculation(entryLabels);
-                            }
-                            catch (ErrorAssembleException)
-                            {
-                                if (label.LabelType == Label.LabelTypeEnum.Adr &&
-                                    label.ValueString == "$")
+                                if (asmLoad.Share.AsmSuperAssembleMode.IsE0011 &&
+                                    asmLoad.Share.AsmSuperAssembleMode.E0011_AddressDictionary.TryGetValue(label.LabelFullName, out var predictedAddress))
                                 {
-                                    if (asmLoad.Share.AsmSuperAssembleMode.IsE0011 &&
-                                        asmLoad.Share.AsmSuperAssembleMode.E0011_AddressDictionary.ContainsKey(label.LabelFullName))
-                                    {
-                                        label.PredictCalculation(asmLoad.Share.AsmSuperAssembleMode.E0011_AddressDictionary[label.LabelFullName]);
-                                    }
-                                    else
-                                    {
-                                        throw new UnresolvedProgramAddressException(label);
-                                    }
+                                    label.PredictCalculation(predictedAddress);
                                 }
                                 else
                                 {
-                                    throw;
+                                    throw new UnresolvedProgramAddressException(label);
                                 }
                             }
-                            catch
+                            else
                             {
                                 throw;
                             }
                         }
+                        finally
+                        {
+                            entryLabels.RemoveAt(entryLabels.Count - 1);
+                        }
                     }
-
-                    var value = label.Value;
-                    ValueType = value.ValueType;
-                    ValueInt32 = value.ValueInt32;
-                    ValueInt32Type = value.ValueInt32Type;
-                    ValueBool = value.ValueBool;
-                    ValueString = value.ValueString;
-                    ValueBytes = value.ValueBytes;
-                    ValueOperation = value.ValueOperation;
                 }
+
+                CopyFrom(label.Value);
             }
         }
 
@@ -1192,27 +1422,11 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static bool IsNumber(string value)
         {
-            if (AIValue.TryParse16(value, out var _))
+            if (string.IsNullOrEmpty(value))
             {
-                return true;
+                return false;
             }
-
-            if (AIValue.TryParse2(value, out var _))
-            {
-                return true;
-            }
-
-            if (AIValue.TryParse8(value, out var _))
-            {
-                return true;
-            }
-
-            if (AIValue.TryParse10(value, out var _))
-            {
-                return true;
-            }
-
-            return false;
+            return TryParseNumberLiteral(value.AsSpan(), out _, out _, out _);
         }
 
 
@@ -1225,7 +1439,7 @@ namespace AILZ80ASM.AILight
         /// <exception cref="InvalidOperationException"></exception>
         public static AIValue Calculation(AIValue operation, AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress)
         {
-            return Calculation(operation, firstValue, asmLoad, asmAddress, new List<Label>());
+            return Calculation(operation, firstValue, asmLoad, asmAddress, null);
         }
 
         /// <summary>
@@ -1278,7 +1492,7 @@ namespace AILZ80ASM.AILight
 
         public static AIValue Calculation(AIValue operation, AIValue firstValue, AIValue secondPopValue, AsmLoad asmLoad, AsmAddress? asmAddress)
         {
-            return Calculation(operation, firstValue, secondPopValue, asmLoad, asmAddress, new List<Label>());
+            return Calculation(operation, firstValue, secondPopValue, asmLoad, asmAddress, null);
         }
 
         /// <summary>
@@ -1341,7 +1555,7 @@ namespace AILZ80ASM.AILight
 
         public static AIValue Calculation(AIValue operation, AIValue firstValue, AIValue secondPopValue, AIValue thirdPopValue, AsmLoad asmLoad, AsmAddress? asmAddress)
         {
-            return Calculation(operation, firstValue, secondPopValue, thirdPopValue, asmLoad, asmAddress, new List<Label>());
+            return Calculation(operation, firstValue, secondPopValue, thirdPopValue, asmLoad, asmAddress, null);
         }
 
         /// <summary>
@@ -1396,7 +1610,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Negation(AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32))
             {
@@ -1419,7 +1633,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue BitwiseComplement(AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32))
             {
@@ -1436,7 +1650,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue PositiveSign(AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32))
             {
@@ -1453,7 +1667,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue NegativeSign(AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32))
             {
@@ -1470,7 +1684,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Low(AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32))
             {
@@ -1487,7 +1701,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue High(AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32))
             {
@@ -1504,7 +1718,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Exists(AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            if (firstValue.TrySetValue(asmLoad, asmAddress, entryLabels.ToList()))
+            if (firstValue.TrySetValue(asmLoad, asmAddress, entryLabels))
             {
                 return new AIValue(true);
             }
@@ -1641,8 +1855,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Plus(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.String) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.String))
@@ -1666,8 +1880,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Minus(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1686,8 +1900,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Multiplication(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1706,8 +1920,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Division(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1726,8 +1940,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Remainder(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1747,8 +1961,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue LeftShift(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1767,8 +1981,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue RightShift(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1787,8 +2001,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Less(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1807,8 +2021,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Greater(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1827,8 +2041,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue LessEqual(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1847,8 +2061,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue GreaterEqual(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1867,8 +2081,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Equal(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.String) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.String))
@@ -1902,8 +2116,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue NotEqual(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.String) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.String))
@@ -1932,8 +2146,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue And(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1952,8 +2166,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Xor(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1972,8 +2186,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue Or(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Int32) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Int32))
@@ -1992,8 +2206,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue ConditionalOr(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Bool) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Bool))
@@ -2012,8 +2226,8 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static AIValue ConditionalAnd(AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels)
         {
-            firstValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
-            secondValue.SetValue(asmLoad, asmAddress, entryLabels.ToList());
+            firstValue.SetValue(asmLoad, asmAddress, entryLabels);
+            secondValue.SetValue(asmLoad, asmAddress, entryLabels);
 
             if (firstValue.ValueType.HasFlag(ValueTypeEnum.Bool) &&
                 secondValue.ValueType.HasFlag(ValueTypeEnum.Bool))
@@ -2024,92 +2238,470 @@ namespace AILZ80ASM.AILight
             throw new InvalidAIValueException($"指定できる型は、同じ型でBool型です。{firstValue.Value},{secondValue.Value}");
         }
 
-        /// <summary>
-        /// 16進数をパースする
-        /// </summary>
-        /// <param name="value"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
-        private static bool TryParse16(string value, out string result)
+        internal static bool TryCalculation(AIValue operation, AIValue firstValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels, out AIValue result)
         {
-            var matched = default(Match);
-
-            if ((matched = CompiledRegexPatternHexadecimal_HD.Match(value)).Success ||
-                (matched = CompiledRegexPatternHexadecimal_HX.Match(value)).Success ||
-                (matched = CompiledRegexPatternHexadecimal_TH.Match(value)).Success)
+            result = default;
+            if (operation.ValueType != ValueTypeEnum.Operation)
             {
-                result = matched.Groups["value"].Value.Replace("_", "");
+                return false;
+            }
+
+            switch (operation.ValueOperation)
+            {
+                case OperationTypeEnum.Exists:
+                    result = new AIValue(firstValue.TrySetValue(asmLoad, asmAddress, entryLabels));
+                    return true;
+                case OperationTypeEnum.Text:
+                    if (asmLoad == default) return false;
+                    try
+                    {
+                        var label = asmLoad.FindLabel(firstValue.OriginalValue);
+                        if (label == default) return false;
+                        result = new AIValue(label.ValueString, ValueTypeEnum.String);
+                        return true;
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                case OperationTypeEnum.Forward:
+                case OperationTypeEnum.Backward:
+                case OperationTypeEnum.Near:
+                case OperationTypeEnum.Far:
+                    try
+                    {
+                        result = Calculation(operation, firstValue, asmLoad, asmAddress, entryLabels);
+                        return true;
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+            }
+
+            if (!firstValue.TrySetValue(asmLoad, asmAddress, entryLabels))
+            {
+                return false;
+            }
+
+            switch (operation.ValueOperation)
+            {
+                case OperationTypeEnum.Negation:
+                    if ((firstValue.ValueType & ValueTypeEnum.Int32) != 0)
+                    {
+                        result = new AIValue(~firstValue.ValueInt32, firstValue.ValueInt32Type);
+                        return true;
+                    }
+                    if ((firstValue.ValueType & ValueTypeEnum.Bool) != 0)
+                    {
+                        result = new AIValue(!firstValue.ValueBool);
+                        return true;
+                    }
+                    return false;
+                case OperationTypeEnum.BitwiseComplement:
+                    if ((firstValue.ValueType & ValueTypeEnum.Int32) != 0)
+                    {
+                        result = new AIValue(~firstValue.ValueInt32, firstValue.ValueInt32Type);
+                        return true;
+                    }
+                    return false;
+                case OperationTypeEnum.PositiveSign:
+                    if ((firstValue.ValueType & ValueTypeEnum.Int32) != 0)
+                    {
+                        result = new AIValue(firstValue.ValueInt32, firstValue.ValueInt32Type);
+                        return true;
+                    }
+                    return false;
+                case OperationTypeEnum.NegativeSign:
+                    if ((firstValue.ValueType & ValueTypeEnum.Int32) != 0)
+                    {
+                        result = new AIValue(0 - firstValue.ValueInt32, firstValue.ValueInt32Type);
+                        return true;
+                    }
+                    return false;
+                case OperationTypeEnum.Low:
+                    if ((firstValue.ValueType & ValueTypeEnum.Int32) != 0)
+                    {
+                        result = new AIValue(firstValue.ValueInt32 & 0xFF, firstValue.ValueInt32Type);
+                        return true;
+                    }
+                    return false;
+                case OperationTypeEnum.High:
+                    if ((firstValue.ValueType & ValueTypeEnum.Int32) != 0)
+                    {
+                        result = new AIValue((firstValue.ValueInt32 & 0xFF00) / 256, firstValue.ValueInt32Type);
+                        return true;
+                    }
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        internal static bool TryCalculation(AIValue operation, AIValue firstValue, AIValue secondValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels, out AIValue result)
+        {
+            result = default;
+            if (operation.ValueType != ValueTypeEnum.Operation)
+            {
+                return false;
+            }
+
+            if (!firstValue.TrySetValue(asmLoad, asmAddress, entryLabels) ||
+                !secondValue.TrySetValue(asmLoad, asmAddress, entryLabels))
+            {
+                return false;
+            }
+
+            bool bothInt = (firstValue.ValueType & ValueTypeEnum.Int32) != 0 && (secondValue.ValueType & ValueTypeEnum.Int32) != 0;
+            bool bothStr = (firstValue.ValueType & ValueTypeEnum.String) != 0 && (secondValue.ValueType & ValueTypeEnum.String) != 0;
+            bool bothBool = (firstValue.ValueType & ValueTypeEnum.Bool) != 0 && (secondValue.ValueType & ValueTypeEnum.Bool) != 0;
+
+            switch (operation.ValueOperation)
+            {
+                case OperationTypeEnum.Addition:
+                    if (bothStr) { result = new AIValue(firstValue.ValueString + secondValue.ValueString, ValueTypeEnum.String); return true; }
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 + secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.Subtraction:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 - secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.Multiplication:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 * secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.Division:
+                    if (bothInt && secondValue.ValueInt32 != 0) { result = new AIValue(firstValue.ValueInt32 / secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.Remainder:
+                    if (bothInt && secondValue.ValueInt32 != 0) { result = new AIValue(firstValue.ValueInt32 % secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.LeftShift:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 << secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.RightShift:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 >> secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.Less:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 < secondValue.ValueInt32); return true; }
+                    return false;
+                case OperationTypeEnum.Greater:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 > secondValue.ValueInt32); return true; }
+                    return false;
+                case OperationTypeEnum.LessEqual:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 <= secondValue.ValueInt32); return true; }
+                    return false;
+                case OperationTypeEnum.GreaterEqual:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 >= secondValue.ValueInt32); return true; }
+                    return false;
+                case OperationTypeEnum.Equal:
+                    if (bothStr) { result = new AIValue(firstValue.ValueString == secondValue.ValueString); return true; }
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 == secondValue.ValueInt32); return true; }
+                    if (bothBool) { result = new AIValue(firstValue.ValueBool == secondValue.ValueBool); return true; }
+                    if ((firstValue.ValueType & ValueTypeEnum.Bytes) != 0 && (secondValue.ValueType & ValueTypeEnum.Bytes) != 0)
+                    {
+                        result = new AIValue(firstValue.ValueBytes.AsSpan().SequenceEqual(secondValue.ValueBytes));
+                        return true;
+                    }
+                    return false;
+                case OperationTypeEnum.NotEqual:
+                    if (bothStr) { result = new AIValue(firstValue.ValueString != secondValue.ValueString); return true; }
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 != secondValue.ValueInt32); return true; }
+                    if (bothBool) { result = new AIValue(firstValue.ValueBool != secondValue.ValueBool); return true; }
+                    return false;
+                case OperationTypeEnum.And:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 & secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.Xor:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 ^ secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.Or:
+                    if (bothInt) { result = new AIValue(firstValue.ValueInt32 | secondValue.ValueInt32, firstValue.ValueInt32Type); return true; }
+                    return false;
+                case OperationTypeEnum.ConditionalAnd:
+                    if (bothBool) { result = new AIValue(firstValue.ValueBool && secondValue.ValueBool); return true; }
+                    return false;
+                case OperationTypeEnum.ConditionalOr:
+                    if (bothBool) { result = new AIValue(firstValue.ValueBool || secondValue.ValueBool); return true; }
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        internal static bool TryCalculation(AIValue operation, AIValue firstValue, AIValue secondPopValue, AIValue thirdPopValue, AsmLoad asmLoad, AsmAddress? asmAddress, List<Label> entryLabels, out AIValue result)
+        {
+            result = default;
+            if (operation.ValueType != ValueTypeEnum.Operation || operation.ValueOperation != OperationTypeEnum.Ternary_Question)
+            {
+                return false;
+            }
+
+            if (!firstValue.TrySetValue(asmLoad, asmAddress, entryLabels) ||
+                !secondPopValue.TrySetValue(asmLoad, asmAddress, entryLabels) ||
+                !thirdPopValue.TrySetValue(asmLoad, asmAddress, entryLabels))
+            {
+                return false;
+            }
+
+            if ((firstValue.ValueType & ValueTypeEnum.Bool) == 0 ||
+                (secondPopValue.ValueType & thirdPopValue.ValueType) == ValueTypeEnum.None)
+            {
+                return false;
+            }
+
+            result = firstValue.ValueBool ? secondPopValue : thirdPopValue;
+            return true;
+        }
+
+        internal static bool TryParseNumberLiteral(ReadOnlySpan<char> span, out ValueInt32TypeEnum intType, out int intVal, out bool isOverflow)
+        {
+            if (span.IsEmpty)
+            {
+                intType = ValueInt32TypeEnum.None;
+                intVal = 0;
+                isOverflow = false;
+                return false;
+            }
+
+            if (TryParseHexSpan(span, out intVal, out isOverflow))
+            {
+                intType = ValueInt32TypeEnum.Hex;
+                return true;
+            }
+            if (TryParseBinSpan(span, out intVal, out isOverflow))
+            {
+                intType = ValueInt32TypeEnum.Bin;
+                return true;
+            }
+            if (TryParseOctSpan(span, out intVal, out isOverflow))
+            {
+                intType = ValueInt32TypeEnum.Oct;
+                return true;
+            }
+            if (TryParseDecSpan(span, out intVal, out isOverflow))
+            {
+                intType = ValueInt32TypeEnum.Dec;
                 return true;
             }
 
-            result = "";
+            intType = ValueInt32TypeEnum.None;
+            intVal = 0;
+            isOverflow = false;
             return false;
         }
 
-        /// <summary>
-        /// 2進数をパースする
-        /// </summary>
-        /// <param name="value"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
-        private static bool TryParse2(string value, out string result)
+        private static bool TryParseHexSpan(ReadOnlySpan<char> s, out int value, out bool isOverflow)
         {
-            var matched = default(Match);
-
-            if ((matched = CompiledRegexPatternBinaryNumber_HB.Match(value)).Success ||
-                (matched = CompiledRegexPatternBinaryNumber_TB.Match(value)).Success ||
-                (matched = CompiledRegexPatternBinaryNumber_HP.Match(value)).Success)
+            value = 0;
+            isOverflow = false;
+            ReadOnlySpan<char> digits;
+            if (s.Length >= 2 && s[0] == '$')
             {
-                result = matched.Groups["value"].Value.Replace("_", "");
+                digits = s.Slice(1);
+            }
+            else if (s.Length >= 3 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+            {
+                digits = s.Slice(2);
+            }
+            else if (s.Length >= 2 && (s[^1] == 'h' || s[^1] == 'H'))
+            {
+                digits = s.Slice(0, s.Length - 1);
+            }
+            else
+            {
+                return false;
+            }
+
+            uint acc = 0;
+            int sigDigits = 0;
+            for (int i = 0; i < digits.Length; i++)
+            {
+                char ch = digits[i];
+                uint d;
+                if (ch >= '0' && ch <= '9') d = (uint)(ch - '0');
+                else if (ch >= 'a' && ch <= 'f') d = (uint)(ch - 'a' + 10);
+                else if (ch >= 'A' && ch <= 'F') d = (uint)(ch - 'A' + 10);
+                else return false;
+
+                if (sigDigits > 0 || d != 0)
+                {
+                    sigDigits++;
+                    if (sigDigits <= 8)
+                    {
+                        acc = (acc << 4) | d;
+                    }
+                }
+            }
+
+            if (sigDigits > 8)
+            {
+                isOverflow = true;
                 return true;
             }
 
-            result = "";
-            return false;
+            value = (int)acc;
+            return true;
         }
-        
 
-        /// <summary>
-        /// 8進数をパースする
-        /// </summary>
-        /// <param name="value"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
-        private static bool TryParse8(string value, out string result)
+        private static bool TryParseBinSpan(ReadOnlySpan<char> s, out int value, out bool isOverflow)
         {
-            var matched = default(Match);
-
-            if ((matched = CompiledRegexPatternOctal_HO.Match(value)).Success ||
-                (matched = CompiledRegexPatternOctal_TO.Match(value)).Success)
+            value = 0;
+            isOverflow = false;
+            ReadOnlySpan<char> digits;
+            if (s.Length >= 3 && s[0] == '0' && (s[1] == 'b' || s[1] == 'B'))
             {
-                result = matched.Groups["value"].Value.Replace("_", "");
+                digits = s.Slice(2);
+            }
+            else if (s.Length >= 2 && (s[^1] == 'b' || s[^1] == 'B'))
+            {
+                digits = s.Slice(0, s.Length - 1);
+            }
+            else if (s.Length >= 2 && s[0] == '%')
+            {
+                digits = s.Slice(1);
+            }
+            else
+            {
+                return false;
+            }
+
+            uint acc = 0;
+            int sigBits = 0;
+            bool hasAnyBit = false;
+            for (int i = 0; i < digits.Length; i++)
+            {
+                char ch = digits[i];
+                if (ch == '_')
+                {
+                    continue;
+                }
+                if (ch == '0')
+                {
+                    hasAnyBit = true;
+                    if (sigBits > 0)
+                    {
+                        sigBits++;
+                        if (sigBits <= 32) acc <<= 1;
+                    }
+                }
+                else if (ch == '1')
+                {
+                    hasAnyBit = true;
+                    sigBits++;
+                    if (sigBits <= 32) acc = (acc << 1) | 1u;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            if (!hasAnyBit || sigBits > 32)
+            {
+                isOverflow = true;
                 return true;
             }
 
-            result = "";
-            return false;
+            value = (int)acc;
+            return true;
         }
 
-
-        /// <summary>
-        /// 10進数をパースする
-        /// </summary>
-        /// <param name="value"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
-        private static bool TryParse10(string value, out string result)
+        private static bool TryParseOctSpan(ReadOnlySpan<char> s, out int value, out bool isOverflow)
         {
-            var matched = default(Match);
-
-            if ((matched = CompiledRegexPatternDigit_N.Match(value)).Success ||
-                (matched = CompiledRegexPatternDigit_D.Match(value)).Success)
+            value = 0;
+            isOverflow = false;
+            ReadOnlySpan<char> digits;
+            if (s.Length >= 3 && s[0] == '0' && (s[1] == 'o' || s[1] == 'O'))
             {
-                result = matched.Groups["value"].Value.Replace("_", "");
+                digits = s.Slice(2);
+            }
+            else if (s.Length >= 2 && (s[^1] == 'o' || s[^1] == 'O'))
+            {
+                digits = s.Slice(0, s.Length - 1);
+            }
+            else
+            {
+                return false;
+            }
+
+            ulong acc = 0;
+            bool overflow = false;
+            for (int i = 0; i < digits.Length; i++)
+            {
+                char ch = digits[i];
+                if (ch < '0' || ch > '7')
+                {
+                    return false;
+                }
+                if (!overflow)
+                {
+                    acc = (acc << 3) | (uint)(ch - '0');
+                    if (acc > uint.MaxValue)
+                    {
+                        overflow = true;
+                    }
+                }
+            }
+
+            if (overflow)
+            {
+                isOverflow = true;
                 return true;
             }
 
-            result = "";
-            return false;
+            value = (int)(uint)acc;
+            return true;
+        }
+
+        private static bool TryParseDecSpan(ReadOnlySpan<char> s, out int value, out bool isOverflow)
+        {
+            value = 0;
+            isOverflow = false;
+            ReadOnlySpan<char> digits = (s[^1] == 'd' || s[^1] == 'D') ? s.Slice(0, s.Length - 1) : s;
+            if (digits.IsEmpty)
+            {
+                return false;
+            }
+
+            int idx = 0;
+            bool neg = false;
+            if (digits[0] == '+' || digits[0] == '-')
+            {
+                neg = digits[0] == '-';
+                idx = 1;
+            }
+            if (idx >= digits.Length)
+            {
+                return false;
+            }
+
+            long acc = 0;
+            bool overflow = false;
+            for (int i = idx; i < digits.Length; i++)
+            {
+                char ch = digits[i];
+                if (ch < '0' || ch > '9')
+                {
+                    return false;
+                }
+                if (!overflow)
+                {
+                    acc = acc * 10 + (ch - '0');
+                    long check = neg ? -acc : acc;
+                    if (check < int.MinValue || check > int.MaxValue)
+                    {
+                        overflow = true;
+                    }
+                }
+            }
+
+            if (overflow)
+            {
+                isOverflow = true;
+                return true;
+            }
+
+            value = (int)(neg ? -acc : acc);
+            return true;
         }
 
     }

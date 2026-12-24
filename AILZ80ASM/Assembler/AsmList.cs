@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.Assembler
@@ -20,11 +21,35 @@ namespace AILZ80ASM.Assembler
             SourceOnly,
         }
 
+        private Stack<NestedCodeTypeEnum> _nestedCodeTypes;
+        private NestedCodeTypeEnum _firstNestedCodeType;
+        private int _nestedCodeCount;
+
         public UInt32? OutputAddress { get; set; }
         public UInt32? ProgramAddress { get; set; }
         public byte[] Bin { get; set; }
         public string Status { get; set; }
-        public Stack<NestedCodeTypeEnum> NestedCodeTypes { get; set; }
+        public Stack<NestedCodeTypeEnum> NestedCodeTypes
+        {
+            get
+            {
+                if (_nestedCodeTypes == null && _nestedCodeCount > 0)
+                {
+                    _nestedCodeTypes = new Stack<NestedCodeTypeEnum>(_nestedCodeCount);
+                    for (int i = 0; i < _nestedCodeCount; i++)
+                    {
+                        _nestedCodeTypes.Push(_firstNestedCodeType);
+                    }
+                }
+                return _nestedCodeTypes;
+            }
+            set
+            {
+                _nestedCodeTypes = value;
+                _nestedCodeCount = value?.Count ?? 0;
+            }
+        }
+        internal bool HasNestedCode => _nestedCodeCount > 0 || (_nestedCodeTypes != null && _nestedCodeTypes.Count > 0);
         public string Source { get; set; }
         public int OutputLineIndex { get; set; }
         public int OutputLineCount { get; set; }
@@ -159,6 +184,105 @@ namespace AILZ80ASM.Assembler
             };
         }
 
+        private const string HexChars = "0123456789ABCDEF";
+
+        private static void WriteHex6(Span<char> dest, uint val)
+        {
+            dest[0] = HexChars[(int)((val >> 20) & 0xF)];
+            dest[1] = HexChars[(int)((val >> 16) & 0xF)];
+            dest[2] = HexChars[(int)((val >> 12) & 0xF)];
+            dest[3] = HexChars[(int)((val >> 8) & 0xF)];
+            dest[4] = HexChars[(int)((val >> 4) & 0xF)];
+            dest[5] = HexChars[(int)(val & 0xF)];
+        }
+
+        private static void WriteHex4(Span<char> dest, uint val)
+        {
+            dest[0] = HexChars[(int)((val >> 12) & 0xF)];
+            dest[1] = HexChars[(int)((val >> 8) & 0xF)];
+            dest[2] = HexChars[(int)((val >> 4) & 0xF)];
+            dest[3] = HexChars[(int)(val & 0xF)];
+        }
+
+        private static void WriteBinHex(Span<char> dest, byte[] bin)
+        {
+            for (int i = 0; i < bin.Length; i++)
+            {
+                byte b = bin[i];
+                dest[i * 2] = HexChars[b >> 4];
+                dest[i * 2 + 1] = HexChars[b & 0xF];
+            }
+        }
+
+        internal void WriteTo(StreamWriter writer, AsmEnum.ListFormatEnum listFormat, int tabSize, bool listOmitBinaryFile)
+        {
+            if (this.ListStatus == ListStatusEnum.SourceOnly)
+            {
+                var src = GetReplaseTab(this.Source, tabSize);
+                OutputLineCount = 1;
+                writer.WriteLine(src);
+                return;
+            }
+
+            int binaryLength = listFormat == AsmEnum.ListFormatEnum.Simple ? 14 : 16;
+            bool isSpecialProgramAddr = ProgramAddress.HasValue &&
+                                        ProgramAddress.Value > UInt16.MaxValue &&
+                                        (ProgramAddress.Value & 0xFFFF8000) != 0xFFFF8000;
+            bool hasError = ErrorCode.HasValue && Error.GetErrorType(ErrorCode.Value) == Error.ErrorTypeEnum.Error;
+            var statusStr = this.Status ?? "";
+
+            if (this.ListStatus == ListStatusEnum.Normal &&
+                !hasError &&
+                !isSpecialProgramAddr &&
+                (this.Bin == default || this.Bin.Length * 2 <= binaryLength) &&
+                statusStr.Length <= 2)
+            {
+                Span<char> prefix = stackalloc char[32];
+                prefix.Fill(' ');
+                char nestedChar = HasNestedCode ? '+' : ' ';
+                int prefixLen;
+
+                switch (listFormat)
+                {
+                    case AsmEnum.ListFormatEnum.Simple:
+                        prefixLen = 24;
+                        if (ProgramAddress.HasValue) WriteHex4(prefix.Slice(2, 4), ProgramAddress.Value);
+                        if (this.Bin != default && this.Bin.Length > 0) WriteBinHex(prefix.Slice(8), this.Bin);
+                        prefix[23] = nestedChar;
+                        break;
+                    case AsmEnum.ListFormatEnum.Middle:
+                        prefixLen = 25;
+                        if (ProgramAddress.HasValue) WriteHex4(prefix.Slice(0, 4), ProgramAddress.Value);
+                        if (this.Bin != default && this.Bin.Length > 0) WriteBinHex(prefix.Slice(5), this.Bin);
+                        if (statusStr.Length == 1) prefix[22] = statusStr[0];
+                        else if (statusStr.Length == 2) { prefix[21] = statusStr[0]; prefix[22] = statusStr[1]; }
+                        prefix[24] = nestedChar;
+                        break;
+                    case AsmEnum.ListFormatEnum.Full:
+                        prefixLen = 32;
+                        if (OutputAddress.HasValue) WriteHex6(prefix.Slice(0, 6), OutputAddress.Value);
+                        if (ProgramAddress.HasValue) WriteHex4(prefix.Slice(7, 4), ProgramAddress.Value);
+                        if (this.Bin != default && this.Bin.Length > 0) WriteBinHex(prefix.Slice(12), this.Bin);
+                        if (statusStr.Length == 1) prefix[29] = statusStr[0];
+                        else if (statusStr.Length == 2) { prefix[28] = statusStr[0]; prefix[29] = statusStr[1]; }
+                        prefix[31] = nestedChar;
+                        break;
+                    default:
+                        OutputLineCount = 1;
+                        writer.WriteLine();
+                        return;
+                }
+
+                var source = GetReplaseTab(this.Source, tabSize);
+                OutputLineCount = 1;
+                writer.Write(prefix.Slice(0, prefixLen));
+                writer.WriteLine(source);
+                return;
+            }
+
+            writer.WriteLine(ToString(listFormat, tabSize, listOmitBinaryFile));
+        }
+
         public override string ToString()
         {
             return ToString(AsmEnum.ListFormatEnum.Full, 4, false);
@@ -187,7 +311,6 @@ namespace AILZ80ASM.Assembler
             {
                 address2 = ProgramAddress.HasValue ? $"{(ProgramAddress & 0xFFFF):X4}" : "";
             }
-            var binary = Bin != default ? string.Concat(Bin.Select(m => $"{m:X2}")) : "";
             var codeType = "";
             var status = this.Status;
             var source = GetReplaseTab(this.Source, tabSize);
@@ -197,6 +320,7 @@ namespace AILZ80ASM.Assembler
                 _ => 16,
             };
 
+            string binary;
             if (ErrorCode.HasValue && Error.GetErrorType(ErrorCode.Value) == Error.ErrorTypeEnum.Error)
             {
                 binary = $"**** {ErrorCode} ****";
@@ -209,72 +333,102 @@ namespace AILZ80ASM.Assembler
                     // 同一の値を出力するときに、省略表示する
                     binary = $"{startBin:X2} LEN:{this.Bin.Length}";
                 }
-                else if (listOmitBinaryFile && binary.Length > binaryLength)
+                else if (listOmitBinaryFile)
                 {
+                    var headHex = Convert.ToHexString(this.Bin, 0, binaryLength);
                     var lenString = $"LEN:{this.Bin.Length}";
                     var lenSpace = lenString.Length % 2 == 0 ? "" : " ";
                     lenString = $"..{lenSpace}{lenString}";
                     if (lenString.Length <= binaryLength)
                     {
-                        binary = binary.Substring(0, binaryLength - lenString.Length) + lenString;
+                        binary = headHex.Substring(0, binaryLength - lenString.Length) + lenString;
                     }
                     else
                     {
-                        binary = binary.Substring(0, binaryLength - 2) + $"..LEN:{this.Bin.Length}";
+                        binary = headHex.Substring(0, binaryLength - 2) + $"..LEN:{this.Bin.Length}";
                     }
                 }
+                else
+                {
+                    binary = Convert.ToHexString(this.Bin);
+                }
             }
-            if (NestedCodeTypes != default && NestedCodeTypes.Count > 0)
+            else
+            {
+                binary = (this.Bin != default && this.Bin.Length > 0) ? Convert.ToHexString(this.Bin) : "";
+            }
+
+            if (HasNestedCode)
             {
                 codeType = "+";
             }
 
-            var results = new List<string>();
-
             switch (this.ListStatus)
             {
                 case ListStatusEnum.Normal:
-                    foreach (var item in Regex.Split(binary, @"(?<=\G.{" + binaryLength.ToString() + "})(?!$)"))
+                    if (binary.Length <= binaryLength)
                     {
                         address1 = address1.PadLeft(6);
                         address2 = address2.PadLeft(4);
                         status = status.PadLeft(2);
                         codeType = codeType.PadLeft(1);
-                        var binaryString = item.PadRight(binaryLength);
+                        var binaryString = binary.PadRight(binaryLength);
+                        OutputLineCount = 1;
 
-                        switch (listFormat)
+                        return listFormat switch
                         {
-                            case AsmEnum.ListFormatEnum.Simple:
-                                results.Add($"  {address2}  {binaryString} {codeType}{source}");
-                                break;
-                            case AsmEnum.ListFormatEnum.Middle:
-                                results.Add($"{address2} {binaryString}{status} {codeType}{source}");
-                                break;
-                            case AsmEnum.ListFormatEnum.Full:
-                                results.Add($"{address1} {address2} {binaryString}{status} {codeType}{source}");
-                                break;
-                            default:
-                                break;
-                        }
-
-                        // クリアする
-                        address1 = "";
-                        address2 = "";
-                        status = "";
-                        source = "";
+                            AsmEnum.ListFormatEnum.Simple => $"  {address2}  {binaryString} {codeType}{source}",
+                            AsmEnum.ListFormatEnum.Middle => $"{address2} {binaryString}{status} {codeType}{source}",
+                            AsmEnum.ListFormatEnum.Full => $"{address1} {address2} {binaryString}{status} {codeType}{source}",
+                            _ => "",
+                        };
                     }
+                    else
+                    {
+                        int chunkCount = (binary.Length + binaryLength - 1) / binaryLength;
+                        var results = new List<string>(chunkCount);
+                        for (int pos = 0; pos < binary.Length; pos += binaryLength)
+                        {
+                            int len = Math.Min(binaryLength, binary.Length - pos);
+                            var item = binary.Substring(pos, len);
 
-                    break;
+                            address1 = address1.PadLeft(6);
+                            address2 = address2.PadLeft(4);
+                            status = status.PadLeft(2);
+                            codeType = codeType.PadLeft(1);
+                            var binaryString = item.PadRight(binaryLength);
+
+                            switch (listFormat)
+                            {
+                                case AsmEnum.ListFormatEnum.Simple:
+                                    results.Add($"  {address2}  {binaryString} {codeType}{source}");
+                                    break;
+                                case AsmEnum.ListFormatEnum.Middle:
+                                    results.Add($"{address2} {binaryString}{status} {codeType}{source}");
+                                    break;
+                                case AsmEnum.ListFormatEnum.Full:
+                                    results.Add($"{address1} {address2} {binaryString}{status} {codeType}{source}");
+                                    break;
+                                default:
+                                    break;
+                            }
+
+                            // クリアする
+                            address1 = "";
+                            address2 = "";
+                            status = "";
+                            source = "";
+                        }
+                        OutputLineCount = results.Count == 0 ? 1 : results.Count;
+                        return string.Join(Environment.NewLine, results);
+                    }
                 case ListStatusEnum.SourceOnly:
-                    results.Add(source);
-                    break;
+                    OutputLineCount = 1;
+                    return source;
                 default:
-                    break;
+                    OutputLineCount = 1;
+                    return "";
             }
-
-            OutputLineCount = results.Count == 0 ? 1 : results.Count; //出力行を設定
-
-            return string.Join(Environment.NewLine, results);
         }
 
         /// <summary>
@@ -283,21 +437,47 @@ namespace AILZ80ASM.Assembler
         /// <param name="codeType"></param>
         public void PushNestedCodeType(NestedCodeTypeEnum nestedCodeTypeEnum)
         {
-            if (NestedCodeTypes == default)
+            if (_nestedCodeTypes != null)
             {
-                NestedCodeTypes = new Stack<NestedCodeTypeEnum>();
+                _nestedCodeTypes.Push(nestedCodeTypeEnum);
+                _nestedCodeCount = _nestedCodeTypes.Count;
+                return;
             }
 
-            NestedCodeTypes.Push(nestedCodeTypeEnum);
+            if (_nestedCodeCount == 0)
+            {
+                _firstNestedCodeType = nestedCodeTypeEnum;
+                _nestedCodeCount = 1;
+            }
+            else if (_firstNestedCodeType == nestedCodeTypeEnum)
+            {
+                _nestedCodeCount++;
+            }
+            else
+            {
+                _nestedCodeTypes = new Stack<NestedCodeTypeEnum>(_nestedCodeCount + 2);
+                for (int i = 0; i < _nestedCodeCount; i++)
+                {
+                    _nestedCodeTypes.Push(_firstNestedCodeType);
+                }
+                _nestedCodeTypes.Push(nestedCodeTypeEnum);
+                _nestedCodeCount++;
+            }
         }
 
         private static string GetReplaseTab(string target, int tabLength)
         {
-            var result = new List<char>();
+            if (string.IsNullOrEmpty(target) || target.IndexOf('\t') < 0)
+            {
+                return target ?? "";
+            }
+
+            var sb = new StringBuilder(target.Length + 16);
             var counter = 0;
 
-            foreach (var item in target.ToArray())
+            for (int i = 0; i < target.Length; i++)
             {
+                char item = target[i];
                 if (item == '\t')
                 {
                     var spaceCount = tabLength;
@@ -305,17 +485,17 @@ namespace AILZ80ASM.Assembler
                     {
                         spaceCount -= counter;
                     }
-                    result.AddRange(new string(' ', spaceCount).ToArray());
+                    sb.Append(' ', spaceCount);
                     counter = 0;
                 }
                 else if (item <= 0x7F)
                 {
-                    result.Add(item);
+                    sb.Append(item);
                     counter += 1;
                 }
                 else
                 {
-                    result.Add(item);
+                    sb.Append(item);
                     counter += 2;
                 }
 
@@ -325,7 +505,7 @@ namespace AILZ80ASM.Assembler
                 }
             }
 
-            return string.Concat(result);
+            return sb.ToString();
         }
 
     }

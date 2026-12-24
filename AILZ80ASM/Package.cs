@@ -18,6 +18,7 @@ namespace AILZ80ASM
     public partial class Package
     {
         private List<FileItem> FileItems { get; set; } = default;
+        private List<AsmResult> CachedRawBinResults { get; set; } = default;
         private AsmOption AssembleOption { get; set; } = default;
         private const int AssembleStatusLength = 15;
         private const int SuperAssembleStatusLength = AssembleStatusLength + 4;
@@ -46,6 +47,7 @@ namespace AILZ80ASM
         public void InitializeAssemble()
         {
             FileItems = new List<FileItem>();
+            CachedRawBinResults = null;
 
             var label = new LabelAdr($"[{NAME_SPACE_DEFAULT_NAME}]", AssembleLoad);
             this.AssembleLoad.AddLabel(label);
@@ -524,6 +526,27 @@ namespace AILZ80ASM
             AssembleLoad.ValidateLabels();
         }
 
+        internal List<AsmResult> GetRawBinResults()
+        {
+            if (CachedRawBinResults != null)
+            {
+                return CachedRawBinResults;
+            }
+
+            var list = new List<AsmResult>(1024);
+            for (int i = 0; i < FileItems.Count; i++)
+            {
+                FileItems[i].AppendBinResults(list);
+            }
+            CachedRawBinResults = list;
+            return list;
+        }
+
+        internal IReadOnlyList<AsmResult> GetBinResultsOrderedByOutput()
+        {
+            return GetRawBinResults().OrderBy(m => m.Address.Output).ToList();
+        }
+
         /// <summary>
         /// 出力アドレスの重複チェック
         /// </summary>
@@ -537,13 +560,16 @@ namespace AILZ80ASM
                 return;
             }
 
-            var outputAddress = default(UInt32);
-            var binResults = FileItems.SelectMany(m => m.BinResults).OrderBy(m => m.Address.Output).ThenBy(m => m.Address.Program);
-            if (binResults.Count() == 0)
+            var raw = GetRawBinResults();
+            if (raw.Count == 0)
             {
                 // 出力データが無い場合は終了
                 return;
             }
+
+            var binResults = raw.OrderBy(m => m.Address.Output).ThenBy(m => m.Address.Program);
+
+            var outputAddress = default(UInt32);
 
             // 余白を調整して出力をする
             foreach (var item in binResults)
