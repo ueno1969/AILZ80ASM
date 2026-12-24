@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System;
@@ -10,23 +10,20 @@ using static AILZ80ASM.Assembler.Error;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemCheckAlign : LineDetailItemCheck
+    public partial class LineDetailItemCheckAlign : LineDetailItemCheck
     {
-        private static readonly string RegexPatternStart_Arg1   = @"^(?<op1>(CHECK\s+ALIGN))\s+(?<arg1>[^,\s]+)$";
-        private static readonly Regex CompiledRegexPatternStart_Arg1 = new Regex(
-            RegexPatternStart_Arg1,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternStart_Arg1_2 = @"^(?<op1>(CHECK\s+ALIGN))\s+(?<arg1>[^,\s]+)\s*,\s*(?<arg2>[^,\s]*)$";
-        private static readonly Regex CompiledRegexPatternStart_Arg1_2 = new Regex(
-            RegexPatternStart_Arg1_2,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternEnd = @"^\s*ENDC\s*$";
-        private static readonly Regex CompiledRegexPatternEnd = new Regex(
-            RegexPatternEnd,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternStart_Arg1 = @"^(?<op1>(CHECK\s+ALIGN))\s+(?<arg1>[^,\s]+)$";
+        [GeneratedRegex(RegexPatternStart_Arg1, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternStart_Arg1();
+        private static Regex CompiledRegexPatternStart_Arg1 => GeneratedRegexPatternStart_Arg1();
+        private const string RegexPatternStart_Arg1_2 = @"^(?<op1>(CHECK\s+ALIGN))\s+(?<arg1>[^,\s]+)\s*,\s*(?<arg2>[^,\s]*)$";
+        [GeneratedRegex(RegexPatternStart_Arg1_2, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternStart_Arg1_2();
+        private static Regex CompiledRegexPatternStart_Arg1_2 => GeneratedRegexPatternStart_Arg1_2();
+        private const string RegexPatternEnd = @"^\s*ENDC\s*$";
+        [GeneratedRegex(RegexPatternEnd, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternEnd();
+        private static Regex CompiledRegexPatternEnd => GeneratedRegexPatternEnd();
         public string AlignLabel { get; set; }
         public string DataLengthLabel { get; set; }
 

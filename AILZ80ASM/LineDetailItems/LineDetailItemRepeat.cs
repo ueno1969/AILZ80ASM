@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.Collections.Generic;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
@@ -9,7 +9,7 @@ using AILZ80ASM.LineDetailItems.ScopeItem;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemRepeat : LineDetailItem
+    public partial class LineDetailItemRepeat : LineDetailItem
     {
         private class RepeatItem
         {
@@ -20,23 +20,20 @@ namespace AILZ80ASM.LineDetailItems
         }
 
         // TODO: ラベルにLASTが使えない仕様になってしまっているので、あとでパーサーを強化して使えるようにする
-        private static readonly string RegexPatternRepeatFullStart = @"^\s*REPT\s+(?<count>.+)\s+LAST\s+(?<last_arg>.+)$";
-        private static readonly Regex CompiledRegexPatternRepeatFullStart = new Regex(
-            RegexPatternRepeatFullStart,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternRepeatFullStart = @"^\s*REPT\s+(?<count>.+)\s+LAST\s+(?<last_arg>.+)$";
+        [GeneratedRegex(RegexPatternRepeatFullStart, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternRepeatFullStart();
+        private static Regex CompiledRegexPatternRepeatFullStart => GeneratedRegexPatternRepeatFullStart();
 
-        private static readonly string RegexPatternRepeatSimpleStart = @"^\s*REPT\s+(?<count>.+)$";
-        private static readonly Regex CompiledRegexPatternRepeatSimpleStart = new Regex(
-            RegexPatternRepeatSimpleStart,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternRepeatSimpleStart = @"^\s*REPT\s+(?<count>.+)$";
+        [GeneratedRegex(RegexPatternRepeatSimpleStart, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternRepeatSimpleStart();
+        private static Regex CompiledRegexPatternRepeatSimpleStart => GeneratedRegexPatternRepeatSimpleStart();
 
-        private static readonly string RegexPatternRepeatEnd = @"^\s*ENDM\s*$";
-        private static readonly Regex CompiledRegexPatternRepeatEnd = new Regex(
-            RegexPatternRepeatEnd,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternRepeatEnd = @"^\s*ENDM\s*$";
+        [GeneratedRegex(RegexPatternRepeatEnd, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternRepeatEnd();
+        private static Regex CompiledRegexPatternRepeatEnd => GeneratedRegexPatternRepeatEnd();
 
         private string RepeatCountLabel { get; set; }
         private string RepeatLastLabel { get; set; }

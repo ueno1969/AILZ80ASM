@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.Assembler;
+﻿﻿using AILZ80ASM.Assembler;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,12 +7,12 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.AILight
 {
-    public static class AIName
+    public static partial class AIName
     {
-        private static readonly string RegexPatternLocalLabelANValidate = @"^@@(?<labelValue>([0-9]*))$";
-        private static readonly Regex CompiledRegexPatternLocalLabelANValidate = new Regex(
-            RegexPatternLocalLabelANValidate, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternLocalLabelANValidate = @"^@@(?<labelValue>([0-9]*))$";
+        [GeneratedRegex(RegexPatternLocalLabelANValidate, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternLocalLabelANValidate();
+        private static Regex CompiledRegexPatternLocalLabelANValidate => GeneratedRegexPatternLocalLabelANValidate();
         private static readonly char[] InvalidNameChars = new[] { ':', '.', ' ' };
         private static readonly char[] ParenthesisChars = new[] { '(', ')' };
 

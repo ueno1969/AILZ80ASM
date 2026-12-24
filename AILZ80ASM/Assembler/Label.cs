@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems;
 using AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems;
@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.Assembler
 {
-    public abstract class Label
+    public abstract partial class Label
     {
         public enum DataTypeEnum
         {
@@ -42,30 +42,28 @@ namespace AILZ80ASM.Assembler
             Register,
         }
 
-        private static readonly string RegexPatternGlobalLabel = @"^\[(?<label>([a-zA-Z0-9!-/:-@\[-~]+))\]";
-        private static readonly Regex CompiledRegexPatternGlobalLabel = new Regex(
-                RegexPatternGlobalLabel, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternLabel = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+)):+";
-        private static readonly Regex CompiledRegexPatternLabel = new Regex(
-                RegexPatternLabel, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternSubLabel = @"(?<label>(^\.[a-zA-Z0-9!-/;-@\[-~]+:*))(\s+|$)";
-        private static readonly Regex CompiledRegexPatternSubLabel = new Regex(
-                RegexPatternSubLabel, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternGlobalLabel = @"^\[(?<label>([a-zA-Z0-9!-/:-@\[-~]+))\]";
+        [GeneratedRegex(RegexPatternGlobalLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternGlobalLabel();
+        private static Regex CompiledRegexPatternGlobalLabel => GeneratedRegexPatternGlobalLabel();
+        private const string RegexPatternLabel = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+)):+";
+        [GeneratedRegex(RegexPatternLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternLabel();
+        private static Regex CompiledRegexPatternLabel => GeneratedRegexPatternLabel();
+        private const string RegexPatternSubLabel = @"(?<label>(^\.[a-zA-Z0-9!-/;-@\[-~]+:*))(\s+|$)";
+        [GeneratedRegex(RegexPatternSubLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternSubLabel();
+        private static Regex CompiledRegexPatternSubLabel => GeneratedRegexPatternSubLabel();
         private static readonly string RegexPatternValueLabel1 = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+:*))\s+(" + String.Join('|', AsmReservedWord.GetReservedWordsForLabel().Select(m => m.Name)) + @")\s+(?<value>(.+))";
-        private static readonly Regex CompiledRegexPatternValueLabel1 = new Regex(
-                RegexPatternValueLabel1, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private static readonly Lazy<Regex> _lazyCompiledRegexPatternValueLabel1 = new(() => new Regex(RegexPatternValueLabel1, RegexOptions.Singleline | RegexOptions.IgnoreCase));
+        private static Regex CompiledRegexPatternValueLabel1 => _lazyCompiledRegexPatternValueLabel1.Value;
         private static readonly string RegexPatternValueLabel2 = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+\.[a-zA-Z0-9!-/:-@\[-~]+:*))\s+(" + String.Join('|', AsmReservedWord.GetReservedWordsForLabel().Select(m => m.Name)) + @")\s+(?<value>(.+))";
-        private static readonly Regex CompiledRegexPatternValueLabel2 = new Regex(
-                RegexPatternValueLabel2, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternValueLabel3 = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+)):?\s*equ";
-        private static readonly Regex CompiledRegexPatternValueLabel3 = new Regex(
-                RegexPatternValueLabel3, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private static readonly Lazy<Regex> _lazyCompiledRegexPatternValueLabel2 = new(() => new Regex(RegexPatternValueLabel2, RegexOptions.Singleline | RegexOptions.IgnoreCase));
+        private static Regex CompiledRegexPatternValueLabel2 => _lazyCompiledRegexPatternValueLabel2.Value;
+        private const string RegexPatternValueLabel3 = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+)):?\s*equ";
+        [GeneratedRegex(RegexPatternValueLabel3, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternValueLabel3();
+        private static Regex CompiledRegexPatternValueLabel3 => GeneratedRegexPatternValueLabel3();
 
         public string GlobalLabelName { get; private set; }
         public string LabelName { get; private set; }

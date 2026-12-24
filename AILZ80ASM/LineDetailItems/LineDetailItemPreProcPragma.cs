@@ -1,17 +1,16 @@
-﻿using AILZ80ASM.Assembler;
+﻿﻿using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System.IO;
 using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemPreProcPragma : LineDetailItem
+    public partial class LineDetailItemPreProcPragma : LineDetailItem
     {
-        private static readonly string RegexPatternPragma = @"^\s*#PRAGMA\s+(?<name>[0-9a-zA-Z]+)\s*(?<argument>.*)$";
-        private static readonly Regex CompiledRegexPatternPragma = new Regex(
-            RegexPatternPragma,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternPragma = @"^\s*#PRAGMA\s+(?<name>[0-9a-zA-Z]+)\s*(?<argument>.*)$";
+        [GeneratedRegex(RegexPatternPragma, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternPragma();
+        private static Regex CompiledRegexPatternPragma => GeneratedRegexPatternPragma();
 
         public override AsmList[] Lists
         {

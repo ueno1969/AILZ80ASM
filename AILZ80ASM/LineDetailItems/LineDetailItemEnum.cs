@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems.ScopeItem;
@@ -9,27 +9,24 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemEnum : LineDetailItem
+    public partial class LineDetailItemEnum : LineDetailItem
     {
-        private static readonly string RegexPatternEnumStart = @"^(?<enum_name>[a-zA-Z0-9_]+)\s+Enum\s*$";
-        private static readonly Regex CompiledRegexPatternEnumStart = new Regex(
-            RegexPatternEnumStart,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternEnumStart = @"^(?<enum_name>[a-zA-Z0-9_]+)\s+Enum\s*$";
+        [GeneratedRegex(RegexPatternEnumStart, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternEnumStart();
+        private static Regex CompiledRegexPatternEnumStart => GeneratedRegexPatternEnumStart();
 
-        private static readonly string RegexPatternEnumItem = @"^\s*(?<item>[a-zA-Z0-9_]+)";
-        private static readonly Regex CompiledRegexPatternEnumItem = new Regex(
-            RegexPatternEnumItem,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternEnumItem = @"^\s*(?<item>[a-zA-Z0-9_]+)";
+        [GeneratedRegex(RegexPatternEnumItem, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternEnumItem();
+        private static Regex CompiledRegexPatternEnumItem => GeneratedRegexPatternEnumItem();
 
-        private static readonly string RegexPatternEnumEnd = @"^\s*Endm\s*$";
-        private static readonly Regex CompiledRegexPatternEnumEnd = new Regex(
-            RegexPatternEnumEnd,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternEnumEnd = @"^\s*Endm\s*$";
+        [GeneratedRegex(RegexPatternEnumEnd, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternEnumEnd();
+        private static Regex CompiledRegexPatternEnumEnd => GeneratedRegexPatternEnumEnd();
 
-        public class EnumItem
+        public partial class EnumItem
         {
             public LineItem LineItem { get; set; }
             public LineDetailItemEnum LineDetailEnumItem { get; set; }

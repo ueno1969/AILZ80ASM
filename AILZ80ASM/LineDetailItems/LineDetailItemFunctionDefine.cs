@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.LineDetailItems.ScopeItem;
 using System;
@@ -6,13 +6,12 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemFunctionDefine : LineDetailItem
+    public partial class LineDetailItemFunctionDefine : LineDetailItem
     {
-        private static readonly string RegexPatternFunction = @"^\s*Function\s+(?<function_name>[a-zA-Z0-9_]+)\s*\((?<argument>.+)\)\s*=>\s(?<formula>.+)";
-        private static readonly Regex CompiledRegexPatternFunction = new Regex(
-            RegexPatternFunction,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternFunction = @"^\s*Function\s+(?<function_name>[a-zA-Z0-9_]+)\s*\((?<argument>.+)\)\s*=>\s(?<formula>.+)";
+        [GeneratedRegex(RegexPatternFunction, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternFunction();
+        private static Regex CompiledRegexPatternFunction => GeneratedRegexPatternFunction();
 
         private LineDetailItemFunctionDefine(LineItem lineItem, AsmLoad asmLoad)
             : base(lineItem, asmLoad)

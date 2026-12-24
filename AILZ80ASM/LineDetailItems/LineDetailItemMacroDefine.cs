@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems.ScopeItem;
@@ -9,23 +9,21 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemMacroDefine : LineDetailItem
+    public partial class LineDetailItemMacroDefine : LineDetailItem
     {
         private string MacroName { get; set; } = "";
         private string[] MacroArgs { get; set; }
         private readonly List<LineItem> MacroLines = new List<LineItem>();
 
-        private static readonly string RegexPatternMacroStart = @"^(?<macro_name>[a-zA-Z0-9_\(\)]+)\s+Macro($|\s+(?<args>.+)$)";
-        private static readonly Regex CompiledRegexPatternMacroStart = new Regex(
-            RegexPatternMacroStart,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternMacroStart = @"^(?<macro_name>[a-zA-Z0-9_\(\)]+)\s+Macro($|\s+(?<args>.+)$)";
+        [GeneratedRegex(RegexPatternMacroStart, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternMacroStart();
+        private static Regex CompiledRegexPatternMacroStart => GeneratedRegexPatternMacroStart();
 
-        private static readonly string RegexPatternMacroEnd = @"^\s*Endm\s*$";
-        private static readonly Regex CompiledRegexPatternMacroEnd = new Regex(
-            RegexPatternMacroEnd,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternMacroEnd = @"^\s*Endm\s*$";
+        [GeneratedRegex(RegexPatternMacroEnd, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternMacroEnd();
+        private static Regex CompiledRegexPatternMacroEnd => GeneratedRegexPatternMacroEnd();
 
         public override AsmList[] Lists
         {

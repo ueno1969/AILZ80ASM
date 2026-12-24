@@ -1,17 +1,16 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemEqual : LineDetailItem
+    public partial class LineDetailItemEqual : LineDetailItem
     {
-        private static readonly string RegexPatternEqual = @"^equ\s+(?<value>.+)";
-        private static readonly Regex CompiledRegexPatternEqual = new Regex(
-            RegexPatternEqual,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternEqual = @"^equ\s+(?<value>.+)";
+        [GeneratedRegex(RegexPatternEqual, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternEqual();
+        private static Regex CompiledRegexPatternEqual => GeneratedRegexPatternEqual();
         public Label EquLabel { get; set; }
         public string LabelValue { get; set; }
 

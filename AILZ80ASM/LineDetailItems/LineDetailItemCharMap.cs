@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.Assembler;
+﻿﻿using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System;
 using System.IO;
@@ -6,13 +6,12 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemCharMap : LineDetailItem
+    public partial class LineDetailItemCharMap : LineDetailItem
     {
-        private static readonly string RegexPatternCharMap = @"^\s*CHARMAP\s+(?<Charmap>@[a-zA-Z0-9_]+)\s*,?\s*(?<Filename>.*)$";
-        private static readonly Regex CompiledRegexPatternCharMap = new Regex(
-            RegexPatternCharMap,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternCharMap = @"^\s*CHARMAP\s+(?<Charmap>@[a-zA-Z0-9_]+)\s*,?\s*(?<Filename>.*)$";
+        [GeneratedRegex(RegexPatternCharMap, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternCharMap();
+        private static Regex CompiledRegexPatternCharMap => GeneratedRegexPatternCharMap();
         
         public string CharMapName { get; set; }
         public string FilePath { get; set; }

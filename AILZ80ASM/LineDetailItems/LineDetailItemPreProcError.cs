@@ -1,17 +1,16 @@
-﻿using AILZ80ASM.Assembler;
+﻿﻿using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemPreProcError : LineDetailItem
+    public partial class LineDetailItemPreProcError : LineDetailItem
     {
         // TODO: ラベルにLASTが使えない仕様になってしまっているので、あとでパーサーを強化して使えるようにする
-        private static readonly string RegexPatternError = @"^#ERROR\s+""(?<message>.+)""$";
-        private static readonly Regex CompiledRegexPatternError = new Regex(
-            RegexPatternError,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternError = @"^#ERROR\s+""(?<message>.+)""$";
+        [GeneratedRegex(RegexPatternError, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternError();
+        private static Regex CompiledRegexPatternError => GeneratedRegexPatternError();
         
         public string Message { get; set; }
 

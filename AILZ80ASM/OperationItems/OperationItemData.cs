@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -9,7 +9,7 @@ using AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems;
 
 namespace AILZ80ASM.OperationItems
 {
-    public class OperationItemData : OperationItem
+    public partial class OperationItemData : OperationItem
     {
         private enum DataTypeEnum
         {
@@ -32,15 +32,15 @@ namespace AILZ80ASM.OperationItems
             public string StringValue { get; set; }
         }
 
-        private static readonly string RegexPatternDataFunction = @"^\[(?<variable>[a-zA-Z0-9_]+)\s*=\s*(?<start>[a-zA-Z0-9_$%]+)\s*\.\.\s*(?<end>[a-zA-Z0-9_$%]+)\s*:\s*(?<operation>.+)\]$";
-        private static readonly Regex CompiledRegexPatternDataFunction = new Regex(
-            RegexPatternDataFunction, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternDataFunction = @"^\[(?<variable>[a-zA-Z0-9_]+)\s*=\s*(?<start>[a-zA-Z0-9_$%]+)\s*\.\.\s*(?<end>[a-zA-Z0-9_$%]+)\s*:\s*(?<operation>.+)\]$";
+        [GeneratedRegex(RegexPatternDataFunction, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternDataFunction();
+        private static Regex CompiledRegexPatternDataFunction => GeneratedRegexPatternDataFunction();
 
-        private static readonly string RegexPatternDataOP = @"(?<op1>^\S+)?\s*(?<op2>.+)*";
-        private static readonly Regex CompiledRegexPatternDataOP = new Regex(
-            RegexPatternDataOP, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternDataOP = @"(?<op1>^\S+)?\s*(?<op2>.+)*";
+        [GeneratedRegex(RegexPatternDataOP, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternDataOP();
+        private static Regex CompiledRegexPatternDataOP => GeneratedRegexPatternDataOP();
 
 
         private string[] ValueStrings { get; set; }

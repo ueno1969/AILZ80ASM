@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Formats.Tar;
@@ -10,13 +10,12 @@ using AILZ80ASM.Exceptions;
 
 namespace AILZ80ASM.AILight
 {
-    public static class AIString
+    public static partial class AIString
     {
-        private static readonly string RegexPatternCharMapLabel = @"^((?<charMap>@.*\:)(?<label>[a-zA-Z0-9_]+))";
-        private static readonly Regex CompiledRegexPatternCharMapLabel = new Regex(
-            RegexPatternCharMapLabel,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternCharMapLabel = @"^((?<charMap>@.*\:)(?<label>[a-zA-Z0-9_]+))";
+        [GeneratedRegex(RegexPatternCharMapLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternCharMapLabel();
+        private static Regex CompiledRegexPatternCharMapLabel => GeneratedRegexPatternCharMapLabel();
 
         private static string[][] EscapeSequenceCharTables = new string[][]
         {

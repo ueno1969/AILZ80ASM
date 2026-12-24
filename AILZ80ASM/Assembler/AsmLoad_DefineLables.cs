@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems;
 using System;
@@ -13,10 +13,10 @@ namespace AILZ80ASM.Assembler
 {
     public partial class AsmLoad
     {
-        private static readonly string RegexPatternCommandlineDefineLabel = @"(?<Namespace>\w+)?(?:\.(?<Label>\w+))|(?<Label>\w+)";
-        private static readonly Regex CompiledRegexPatternCommandlineDefineLabel = new Regex(
-            RegexPatternCommandlineDefineLabel, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternCommandlineDefineLabel = @"(?<Namespace>\w+)?(?:\.(?<Label>\w+))|(?<Label>\w+)";
+        [GeneratedRegex(RegexPatternCommandlineDefineLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternCommandlineDefineLabel();
+        private static Regex CompiledRegexPatternCommandlineDefineLabel => GeneratedRegexPatternCommandlineDefineLabel();
 
         public void SettingComandlineOptionDefineLabels()
         {

@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System;
@@ -7,13 +7,12 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemEndDefine : LineDetailItem
+    public partial class LineDetailItemEndDefine : LineDetailItem
     {
-        private static readonly string RegexPatternEnd = @"^END(?:\s+(?<arg1>[^,]+)(?:\s*,\s*(?<arg2>[^,]+))?)?$";
-        private static readonly Regex CompiledRegexPatternEnd = new Regex(
-            RegexPatternEnd,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternEnd = @"^END(?:\s+(?<arg1>[^,]+)(?:\s*,\s*(?<arg2>[^,]+))?)?$";
+        [GeneratedRegex(RegexPatternEnd, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternEnd();
+        private static Regex CompiledRegexPatternEnd => GeneratedRegexPatternEnd();
         private string EntryPointLabel { get; set; }
         private string LoadAddressLabel { get; set; }
 

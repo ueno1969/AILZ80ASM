@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems.ScopeItem;
 using System;
@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.Assembler
 {
-    public class Macro
+    public partial class Macro
     {
         public string GlobalLabelName { get; private set; }
         public string Name { get; private set; }
@@ -17,11 +17,10 @@ namespace AILZ80ASM.Assembler
         public string[] Args { get; private set; }
         public LineItem[] LineItems { get; private set; }
 
-        private static readonly string RegexPatternMacro = @"^(?<macro>[a-zA-Z0-9_\.\(\)]+)\s*(?<args>.*)$";
-        private static readonly Regex CompiledRegexPatternMacro = new Regex(
-            RegexPatternMacro,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternMacro = @"^(?<macro>[a-zA-Z0-9_\.\(\)]+)\s*(?<args>.*)$";
+        [GeneratedRegex(RegexPatternMacro, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternMacro();
+        private static Regex CompiledRegexPatternMacro => GeneratedRegexPatternMacro();
 
         public Macro(string macroName, string[] args, LineItem[] lineItems, AsmLoad asmLoad)
         {

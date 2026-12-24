@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System;
@@ -9,18 +9,16 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemAddressAlign : LineDetailItemAddress
+    public partial class LineDetailItemAddressAlign : LineDetailItemAddress
     {
-        private static readonly string RegexPatternALIGN_Arg1 = @"^(?<op1>(ALIGN))\s+(?<arg1>[^,\s]+)$";
-        private static readonly Regex CompiledRegexPatternALIGN_Arg1 = new Regex(
-            RegexPatternALIGN_Arg1,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternALIGN_Arg1_2 = @"^(?<op1>(ALIGN))\s+(?<arg1>[^,\s]+)\s*,\s*(?<arg2>[^,\s]*)$";
-        private static readonly Regex CompiledRegexPatternALIGN_Arg1_2 = new Regex(
-            RegexPatternALIGN_Arg1_2,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternALIGN_Arg1 = @"^(?<op1>(ALIGN))\s+(?<arg1>[^,\s]+)$";
+        [GeneratedRegex(RegexPatternALIGN_Arg1, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternALIGN_Arg1();
+        private static Regex CompiledRegexPatternALIGN_Arg1 => GeneratedRegexPatternALIGN_Arg1();
+        private const string RegexPatternALIGN_Arg1_2 = @"^(?<op1>(ALIGN))\s+(?<arg1>[^,\s]+)\s*,\s*(?<arg2>[^,\s]*)$";
+        [GeneratedRegex(RegexPatternALIGN_Arg1_2, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternALIGN_Arg1_2();
+        private static Regex CompiledRegexPatternALIGN_Arg1_2 => GeneratedRegexPatternALIGN_Arg1_2();
 
         public string AlignLabel { get; set; }
         public string FillByteLabel { get; set; }

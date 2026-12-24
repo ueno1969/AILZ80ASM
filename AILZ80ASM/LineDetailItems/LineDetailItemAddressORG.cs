@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System;
@@ -8,13 +8,12 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemAddressORG : LineDetailItemAddress
+    public partial class LineDetailItemAddressORG : LineDetailItemAddress
     {
-        private static readonly string RegexPatternORG = @"^ORG\s+(?<arg1>[^,]+)\s*,*\s*(?<arg2>[^,]*)\s*,*\s*(?<arg3>[^,]*)$";
-        private static readonly Regex CompiledRegexPatternORG = new Regex(
-            RegexPatternORG,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternORG = @"^ORG\s+(?<arg1>[^,]+)\s*,*\s*(?<arg2>[^,]*)\s*,*\s*(?<arg3>[^,]*)$";
+        [GeneratedRegex(RegexPatternORG, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternORG();
+        private static Regex CompiledRegexPatternORG => GeneratedRegexPatternORG();
 
         public string ProgramLabel { get; set; }
         public string OutputLabel { get; set; }

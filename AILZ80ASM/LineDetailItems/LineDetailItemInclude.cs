@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.Assembler;
+﻿﻿using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems.ScopeItem;
 using AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems;
@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemInclude : LineDetailItem
+    public partial class LineDetailItemInclude : LineDetailItem
     {
         public enum FileTypeEnum
         {
@@ -71,11 +71,10 @@ namespace AILZ80ASM.LineDetailItems
             }
         }
 
-        private static readonly string RegexPatternInclude = @"^include\s*\""(?<Filename>.+)\""\s*,?\s*(?<Filetype>[^,]*)\s*,?\s*(?<StartAddress>[^,]*)\s*,?\s*(?<Length>[^,]*)";
-        private static readonly Regex CompiledRegexPatternInclude = new Regex(
-            RegexPatternInclude,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternInclude = @"^include\s*\""(?<Filename>.+)\""\s*,?\s*(?<Filetype>[^,]*)\s*,?\s*(?<StartAddress>[^,]*)\s*,?\s*(?<Length>[^,]*)";
+        [GeneratedRegex(RegexPatternInclude, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternInclude();
+        private static Regex CompiledRegexPatternInclude => GeneratedRegexPatternInclude();
 
         private FileTypeEnum FileType { get; set; } = FileTypeEnum.Text;
         private string FileStart { get; set; }

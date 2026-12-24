@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.Exceptions;
+﻿﻿using AILZ80ASM.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,12 +8,12 @@ using System.Threading.Tasks;
 
 namespace AILZ80ASM.Assembler
 {
-    public static class SyntaxErrorAdvisor
+    public static partial class SyntaxErrorAdvisor
     {
-        private static readonly string RegexPatternSeparatorPattern = @"\b(?<FullMatch>[^\s]+,[^\s]+)\b";
-        private static readonly Regex CompiledRegexPatternSeparatorPattern = new Regex(
-            RegexPatternSeparatorPattern, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternSeparatorPattern = @"\b(?<FullMatch>[^\s]+,[^\s]+)\b";
+        [GeneratedRegex(RegexPatternSeparatorPattern, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternSeparatorPattern();
+        private static Regex CompiledRegexPatternSeparatorPattern => GeneratedRegexPatternSeparatorPattern();
 
         public static void AnalyzeLine(LineItem lineItem, AsmLoad asmLoad)
         {

@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.Assembler;
+﻿﻿using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace AILZ80ASM.AILight
 {
-    public class AIValue
+    public partial class AIValue
     {
         private enum MacroValueEnum
         {
@@ -242,93 +242,89 @@ namespace AILZ80ASM.AILight
         /// オペレーション判別・正規表現用
         /// </summary>
         private static readonly string RegexPatternOperation = $"^(?<operation>({OperationKeysString}))";
-        private static readonly Regex CompiledRegexPatternOperation = new Regex(
-            RegexPatternOperation, RegexOptions.Compiled | RegexOptions.IgnoreCase
-        );
+        private static readonly Lazy<Regex> _lazyCompiledRegexPatternOperation = new(() => new Regex(RegexPatternOperation, RegexOptions.IgnoreCase));
+        private static Regex CompiledRegexPatternOperation => _lazyCompiledRegexPatternOperation.Value;
 
         /// <summary>
         /// オペレーション判別・正規表現用（文字列のみ）
         /// </summary>
         private static readonly string RegexPatternWordOperation = $"^(?<operation>({WordOperationKeysString}))";
-        private static readonly Regex CompiledRegexPatternWordOperation = new Regex(
-            RegexPatternWordOperation, RegexOptions.Compiled | RegexOptions.IgnoreCase
-        );
+        private static readonly Lazy<Regex> _lazyCompiledRegexPatternWordOperation = new(() => new Regex(RegexPatternWordOperation, RegexOptions.IgnoreCase));
+        private static Regex CompiledRegexPatternWordOperation => _lazyCompiledRegexPatternWordOperation.Value;
 
         /// <summary>
         /// オペレーション判別・正規表現用（記号のみ）
         /// </summary>
         private static readonly string RegexPatternSymbolOperation = $"^(?<operation>({SymbolOperationKeysString}))";
-        private static readonly Regex CompiledRegexPatternSymbolOperation = new Regex(
-            RegexPatternSymbolOperation, RegexOptions.Compiled | RegexOptions.IgnoreCase
-        );
+        private static readonly Lazy<Regex> _lazyCompiledRegexPatternSymbolOperation = new(() => new Regex(RegexPatternSymbolOperation, RegexOptions.IgnoreCase));
+        private static Regex CompiledRegexPatternSymbolOperation => _lazyCompiledRegexPatternSymbolOperation.Value;
 
         /// <summary>
         /// オペレーション判別・正規表現用（文字列・記号）
         /// </summary>
         private static readonly string RegexPatternWordOperationSymbolOperation = $"{RegexPatternWordOperation}($|\\s+|{SymbolOperationKeysString})";
-        private static readonly Regex CompiledRegexPatternWordOperationSymbolOperation = new Regex(
-            RegexPatternWordOperationSymbolOperation, RegexOptions.Compiled | RegexOptions.IgnoreCase
-        );
+        private static readonly Lazy<Regex> _lazyCompiledRegexPatternWordOperationSymbolOperation = new(() => new Regex(RegexPatternWordOperationSymbolOperation, RegexOptions.IgnoreCase));
+        private static Regex CompiledRegexPatternWordOperationSymbolOperation => _lazyCompiledRegexPatternWordOperationSymbolOperation.Value;
 
-        private static readonly string RegexPatternHexadecimal_HD = @"^\$(?<value>([0-9A-Fa-f]+))$";
-        private static readonly Regex CompiledRegexPatternHexadecimal_HD = new Regex(
-            RegexPatternHexadecimal_HD, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternHexadecimal_HD = @"^\$(?<value>([0-9A-Fa-f]+))$";
+        [GeneratedRegex(RegexPatternHexadecimal_HD, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternHexadecimal_HD();
+        private static Regex CompiledRegexPatternHexadecimal_HD => GeneratedRegexPatternHexadecimal_HD();
 
-        private static readonly string RegexPatternHexadecimal_HX = @"^0x(?<value>([0-9A-Fa-f]+))$";
-        private static readonly Regex CompiledRegexPatternHexadecimal_HX = new Regex(
-            RegexPatternHexadecimal_HX, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternHexadecimal_HX = @"^0x(?<value>([0-9A-Fa-f]+))$";
+        [GeneratedRegex(RegexPatternHexadecimal_HX, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternHexadecimal_HX();
+        private static Regex CompiledRegexPatternHexadecimal_HX => GeneratedRegexPatternHexadecimal_HX();
 
-        private static readonly string RegexPatternHexadecimal_TH = @"^(?<value>([0-9A-Fa-f]+))H$";
-        private static readonly Regex CompiledRegexPatternHexadecimal_TH = new Regex(
-            RegexPatternHexadecimal_TH, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternHexadecimal_TH = @"^(?<value>([0-9A-Fa-f]+))H$";
+        [GeneratedRegex(RegexPatternHexadecimal_TH, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternHexadecimal_TH();
+        private static Regex CompiledRegexPatternHexadecimal_TH => GeneratedRegexPatternHexadecimal_TH();
 
-        private static readonly string RegexPatternOctal_HO = @"^0o(?<value>([0-7]+))$";
-        private static readonly Regex CompiledRegexPatternOctal_HO = new Regex(
-            RegexPatternOctal_HO, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternOctal_TO = @"^(?<value>([0-7]+))O$";
-        private static readonly Regex CompiledRegexPatternOctal_TO = new Regex(
-            RegexPatternOctal_TO, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternBinaryNumber_HB = @"^0b(?<value>([01_]+))$";
-        private static readonly Regex CompiledRegexPatternBinaryNumber_HB = new Regex(
-            RegexPatternBinaryNumber_HB, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternBinaryNumber_TB = @"^(?<value>([01_]+))B$";
-        private static readonly Regex CompiledRegexPatternBinaryNumber_TB = new Regex(
-            RegexPatternBinaryNumber_TB, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternBinaryNumber_HP = @"^%(?<value>([01_]+))$";
-        private static readonly Regex CompiledRegexPatternBinaryNumber_HP = new Regex(
-            RegexPatternBinaryNumber_HP, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternDigit_N = @"^(?<value>(\+|\-|)(\d+))$";
-        private static readonly Regex CompiledRegexPatternDigit_N = new Regex(
-            RegexPatternDigit_N, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternDigit_D = @"^(?<value>(\+|\-|)(\d+))D$";
-        private static readonly Regex CompiledRegexPatternDigit_D = new Regex(
-            RegexPatternDigit_D, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternValue = @"^(?<value>[0-9a-zA-Z_\$#@\.]+)";
-        private static readonly Regex CompiledRegexPatternValue = new Regex(
-            RegexPatternValue, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternFunction = @"^(?<function>[0-9a-zA-Z_]+\s*\()";
-        private static readonly Regex CompiledRegexPatternFunction = new Regex(
-            RegexPatternFunction, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternFunctionWithNamespace = @"^(?<function>[0-9a-zA-Z_]+\.[0-9a-zA-Z_]+\s*\()";
-        private static readonly Regex CompiledRegexPatternFunctionWithNamespace = new Regex(
-            RegexPatternFunctionWithNamespace, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternSyntaxSuger_AL = @"^\.@@(?<direction>(B|F))";
-        private static readonly Regex CompiledRegexPatternSyntaxSuger_AL = new Regex(
-            RegexPatternSyntaxSuger_AL, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternOctal_HO = @"^0o(?<value>([0-7]+))$";
+        [GeneratedRegex(RegexPatternOctal_HO, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternOctal_HO();
+        private static Regex CompiledRegexPatternOctal_HO => GeneratedRegexPatternOctal_HO();
+        private const string RegexPatternOctal_TO = @"^(?<value>([0-7]+))O$";
+        [GeneratedRegex(RegexPatternOctal_TO, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternOctal_TO();
+        private static Regex CompiledRegexPatternOctal_TO => GeneratedRegexPatternOctal_TO();
+        private const string RegexPatternBinaryNumber_HB = @"^0b(?<value>([01_]+))$";
+        [GeneratedRegex(RegexPatternBinaryNumber_HB, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternBinaryNumber_HB();
+        private static Regex CompiledRegexPatternBinaryNumber_HB => GeneratedRegexPatternBinaryNumber_HB();
+        private const string RegexPatternBinaryNumber_TB = @"^(?<value>([01_]+))B$";
+        [GeneratedRegex(RegexPatternBinaryNumber_TB, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternBinaryNumber_TB();
+        private static Regex CompiledRegexPatternBinaryNumber_TB => GeneratedRegexPatternBinaryNumber_TB();
+        private const string RegexPatternBinaryNumber_HP = @"^%(?<value>([01_]+))$";
+        [GeneratedRegex(RegexPatternBinaryNumber_HP, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternBinaryNumber_HP();
+        private static Regex CompiledRegexPatternBinaryNumber_HP => GeneratedRegexPatternBinaryNumber_HP();
+        private const string RegexPatternDigit_N = @"^(?<value>(\+|\-|)(\d+))$";
+        [GeneratedRegex(RegexPatternDigit_N, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternDigit_N();
+        private static Regex CompiledRegexPatternDigit_N => GeneratedRegexPatternDigit_N();
+        private const string RegexPatternDigit_D = @"^(?<value>(\+|\-|)(\d+))D$";
+        [GeneratedRegex(RegexPatternDigit_D, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternDigit_D();
+        private static Regex CompiledRegexPatternDigit_D => GeneratedRegexPatternDigit_D();
+        private const string RegexPatternValue = @"^(?<value>[0-9a-zA-Z_\$#@\.]+)";
+        [GeneratedRegex(RegexPatternValue, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternValue();
+        private static Regex CompiledRegexPatternValue => GeneratedRegexPatternValue();
+        private const string RegexPatternFunction = @"^(?<function>[0-9a-zA-Z_]+\s*\()";
+        [GeneratedRegex(RegexPatternFunction, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternFunction();
+        private static Regex CompiledRegexPatternFunction => GeneratedRegexPatternFunction();
+        private const string RegexPatternFunctionWithNamespace = @"^(?<function>[0-9a-zA-Z_]+\.[0-9a-zA-Z_]+\s*\()";
+        [GeneratedRegex(RegexPatternFunctionWithNamespace, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternFunctionWithNamespace();
+        private static Regex CompiledRegexPatternFunctionWithNamespace => GeneratedRegexPatternFunctionWithNamespace();
+        private const string RegexPatternSyntaxSuger_AL = @"^\.@@(?<direction>(B|F))";
+        [GeneratedRegex(RegexPatternSyntaxSuger_AL, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternSyntaxSuger_AL();
+        private static Regex CompiledRegexPatternSyntaxSuger_AL => GeneratedRegexPatternSyntaxSuger_AL();
 
         private string _value = "";
         private string Value

@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.Assembler;
+﻿﻿using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System;
 using System.Collections.Concurrent;
@@ -10,20 +10,18 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.AILight
 {
-    public static class AIMath
+    public static partial class AIMath
     {
         //private static readonly string RegexPatternCharMap = @"^((?<charMap>@[^:]+:)\s*|)(""|')";
-        private static readonly string RegexPatternCharMap = @"^((?<charMap>@[^:]+:)\s*|)(?<atSymbol>@)?(""|')";
-        private static readonly Regex CompiledRegexPatternCharMap = new Regex(
-            RegexPatternCharMap,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternCharMap = @"^((?<charMap>@[^:]+:)\s*|)(?<atSymbol>@)?(""|')";
+        [GeneratedRegex(RegexPatternCharMap, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternCharMap();
+        private static Regex CompiledRegexPatternCharMap => GeneratedRegexPatternCharMap();
 
-        private static readonly string RegexPatternCharMapLabel = @"^((?<charMap>@.*\:)(?<label>[a-zA-Z0-9_]+))";
-        private static readonly Regex CompiledRegexPatternCharMapLabel = new Regex(
-            RegexPatternCharMapLabel,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternCharMapLabel = @"^((?<charMap>@.*\:)(?<label>[a-zA-Z0-9_]+))";
+        [GeneratedRegex(RegexPatternCharMapLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternCharMapLabel();
+        private static Regex CompiledRegexPatternCharMapLabel => GeneratedRegexPatternCharMapLabel();
 
         public static readonly Dictionary<string, string[]> LabelOperatorDic = new Dictionary<string, string[]>
         {

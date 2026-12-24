@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System.Collections.Generic;
@@ -7,20 +7,18 @@ using static AILZ80ASM.Assembler.Error;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemPreProcList : LineDetailItem
+    public partial class LineDetailItemPreProcList : LineDetailItem
     {
         // TODO: ラベルにLASTが使えない仕様になってしまっているので、あとでパーサーを強化して使えるようにする
-        private static readonly string RegexPatternList = @"^#LIST";
-        private static readonly Regex CompiledRegexPatternList = new Regex(
-            RegexPatternList,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternList = @"^#LIST";
+        [GeneratedRegex(RegexPatternList, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternList();
+        private static Regex CompiledRegexPatternList => GeneratedRegexPatternList();
 
-        private static readonly string RegexPatternListWithArgument = @"^#LIST\s+(?<condition>.+)$";
-        private static readonly Regex CompiledRegexPatternListWithArgument = new Regex(
-            RegexPatternListWithArgument,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternListWithArgument = @"^#LIST\s+(?<condition>.+)$";
+        [GeneratedRegex(RegexPatternListWithArgument, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternListWithArgument();
+        private static Regex CompiledRegexPatternListWithArgument => GeneratedRegexPatternListWithArgument();
 
         public string Condition { get; set; }
         public bool IsOutputList { get; set; }

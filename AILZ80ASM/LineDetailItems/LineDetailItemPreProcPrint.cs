@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using System.Collections.Generic;
@@ -7,19 +7,17 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemPreProcPrint : LineDetailItem
+    public partial class LineDetailItemPreProcPrint : LineDetailItem
     {
-        private static readonly string RegexPatternPrint = @"^#PRINT";
-        private static readonly Regex CompiledRegexPatternPrint = new Regex(
-            RegexPatternPrint,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternPrint = @"^#PRINT";
+        [GeneratedRegex(RegexPatternPrint, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternPrint();
+        private static Regex CompiledRegexPatternPrint => GeneratedRegexPatternPrint();
 
-        private static readonly string RegexPatternPrintWithArgument = @"^#PRINT\s+(?<message>.+)$";
-        private static readonly Regex CompiledRegexPatternPrintWithArgument = new Regex(
-            RegexPatternPrintWithArgument,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternPrintWithArgument = @"^#PRINT\s+(?<message>.+)$";
+        [GeneratedRegex(RegexPatternPrintWithArgument, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternPrintWithArgument();
+        private static Regex CompiledRegexPatternPrintWithArgument => GeneratedRegexPatternPrintWithArgument();
 
         public string Message { get; set; }
 

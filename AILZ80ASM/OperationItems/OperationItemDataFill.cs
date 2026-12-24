@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems.ScopeItem.ExpansionItems;
@@ -9,18 +9,17 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.OperationItems
 {
-    public class OperationItemDataFill : OperationItem
+    public partial class OperationItemDataFill : OperationItem
     {
         private enum DataTypeEnum
         {
             dbfill = 1, // DataLength = 1
             dwfill = 2, // DataLength = 2
         }
-        private static readonly string RegexPatternDataOP = @"(?<op1>^\S+)?\s*(?<op2>.+)*";
-        private static readonly Regex CompiledRegexPatternDataOP = new Regex(
-            RegexPatternDataOP,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternDataOP = @"(?<op1>^\S+)?\s*(?<op2>.+)*";
+        [GeneratedRegex(RegexPatternDataOP, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternDataOP();
+        private static Regex CompiledRegexPatternDataOP => GeneratedRegexPatternDataOP();
 
         private string[] ValueStrings { get; set; }
         private DataTypeEnum DataType { get; set; }

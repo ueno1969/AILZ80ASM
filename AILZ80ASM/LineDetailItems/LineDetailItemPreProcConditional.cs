@@ -1,4 +1,4 @@
-﻿using AILZ80ASM.AILight;
+﻿﻿using AILZ80ASM.AILight;
 using AILZ80ASM.Assembler;
 using AILZ80ASM.Exceptions;
 using AILZ80ASM.LineDetailItems.ScopeItem;
@@ -9,34 +9,30 @@ using System.Text.RegularExpressions;
 
 namespace AILZ80ASM.LineDetailItems
 {
-    public class LineDetailItemPreProcConditional : LineDetailItem
+    public partial class LineDetailItemPreProcConditional : LineDetailItem
     {
         // TODO: ラベルにLASTが使えない仕様になってしまっているので、あとでパーサーを強化して使えるようにする
-        private static readonly string RegexPatternRepeatIf = @"^#IF\s+(?<condition>.+)$";
-        private static readonly Regex CompiledRegexPatternRepeatIf = new Regex(
-            RegexPatternRepeatIf,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternRepeatIf = @"^#IF\s+(?<condition>.+)$";
+        [GeneratedRegex(RegexPatternRepeatIf, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternRepeatIf();
+        private static Regex CompiledRegexPatternRepeatIf => GeneratedRegexPatternRepeatIf();
         
-        private static readonly string RegexPatternRepeatElIf = @"^#ELIF\s+(?<condition>.+)$";
-        private static readonly Regex CompiledRegexPatternRepeatElIf = new Regex(
-            RegexPatternRepeatElIf,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternRepeatElIf = @"^#ELIF\s+(?<condition>.+)$";
+        [GeneratedRegex(RegexPatternRepeatElIf, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternRepeatElIf();
+        private static Regex CompiledRegexPatternRepeatElIf => GeneratedRegexPatternRepeatElIf();
 
-        private static readonly string RegexPatternRepeatElse = @"^#ELSE$";
-        private static readonly Regex CompiledRegexPatternRepeatElse = new Regex(
-            RegexPatternRepeatElse,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternRepeatElse = @"^#ELSE$";
+        [GeneratedRegex(RegexPatternRepeatElse, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternRepeatElse();
+        private static Regex CompiledRegexPatternRepeatElse => GeneratedRegexPatternRepeatElse();
 
-        private static readonly string RegexPatternRepeatEnd = @"^#ENDIF$";
-        private static readonly Regex CompiledRegexPatternRepeatEnd = new Regex(
-            RegexPatternRepeatEnd,
-            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private const string RegexPatternRepeatEnd = @"^#ENDIF$";
+        [GeneratedRegex(RegexPatternRepeatEnd, RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+        private static partial Regex GeneratedRegexPatternRepeatEnd();
+        private static Regex CompiledRegexPatternRepeatEnd => GeneratedRegexPatternRepeatEnd();
 
-        public class ConditionalPack
+        public partial class ConditionalPack
         {
             public string Condition { get; set; }
             public List<LineDetailItemPreProcConditional> LineDetailItemConditionaList = new List<LineDetailItemPreProcConditional>();
