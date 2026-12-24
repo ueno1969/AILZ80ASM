@@ -3,6 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
+    <TieredPGO>false</TieredPGO>
     <Version>1.0.29</Version>
     <AssemblyVersion>1.0.29.0</AssemblyVersion>
     <FileVersion>1.0.29.0</FileVersion>
