@@ -30,6 +30,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemCharMap);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length <= 7 || (op[0] != 'c' && op[0] != 'C'))
+            {
+                return default(LineDetailItemCharMap);
+            }
+
             var matched = CompiledRegexPatternCharMap.Match(lineItem.OperationString);
 
             // 開始条件チェック

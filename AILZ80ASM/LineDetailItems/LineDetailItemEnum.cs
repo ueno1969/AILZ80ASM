@@ -110,6 +110,16 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemEnum);
             }
 
+            if (asmLoad.Share.LineDetailItemForExpandItem is not LineDetailItemEnum)
+            {
+                var op = lineItem.OperationString;
+                if (op.IndexOf("enum", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    !op.Equals("endm", StringComparison.OrdinalIgnoreCase))
+                {
+                    return default(LineDetailItemEnum);
+                }
+            }
+
             var ifMatched = CompiledRegexPatternEnumStart.Match(lineItem.OperationString);
             var endMatched = CompiledRegexPatternEnumEnd.Match(lineItem.OperationString);
 

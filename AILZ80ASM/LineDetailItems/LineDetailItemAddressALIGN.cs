@@ -46,6 +46,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemAddressAlign);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length <= 5 || (op[0] != 'a' && op[0] != 'A'))
+            {
+                return default(LineDetailItemAddressAlign);
+            }
+
             {
                 var matched = CompiledRegexPatternALIGN_Arg1.Match(lineItem.OperationString);
                 if (matched.Success)

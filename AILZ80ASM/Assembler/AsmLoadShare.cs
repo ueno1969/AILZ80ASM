@@ -39,12 +39,14 @@ namespace AILZ80ASM.Assembler
 
         // 出力されたファイルを管理
         public List<FileInfo> ListedFiles { get; set; } = default;
+        internal HashSet<string> ListedFileNamesSet { get; set; } = default;
 
         // アセンブル状態
         public AsmStepEnum AsmStep { get; set; } = AsmStepEnum.None;
 
         // Pragma 一度だけファイルをロードする機能用
         public List<FileInfo> PragmaOnceFiles { get; set; } = default;
+        internal Dictionary<string, FileInfo> PragmaOnceFilesDic { get; set; } = default;
 
         // CharMapConvert
         public CharMapConverter CharMapConverter { get; set; } = default;

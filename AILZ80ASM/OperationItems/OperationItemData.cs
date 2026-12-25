@@ -61,24 +61,41 @@ namespace AILZ80ASM.OperationItems
 
         public static OperationItemData Create(LineItem lineItem, AsmLoad asmLoad)
         {
-            var matched = CompiledRegexPatternDataOP.Match(lineItem.OperationString);
-            var dataType = default(DataTypeEnum);
-
-            var op1 = matched.Groups["op1"].Value;
-            var op2 = matched.Groups["op2"].Value;
-            switch (op1.ToUpper())
+            var opString = lineItem.OperationString;
+            if (opString.Length < 2 || (opString[0] != 'd' && opString[0] != 'D'))
             {
-                case "DB":
-                case "DEFB":
-                    dataType = DataTypeEnum.db;
-                    break;
-                case "DW":
-                case "DEFW":
-                    dataType = DataTypeEnum.dw;
-                    break;
-                default:
-                    return default;
+                return default;
             }
+
+            int idx = 0;
+            while (idx < opString.Length && !char.IsWhiteSpace(opString[idx]))
+            {
+                idx++;
+            }
+
+            var op1Span = opString.AsSpan(0, idx);
+            DataTypeEnum dataType;
+            if (op1Span.Equals("DB", StringComparison.OrdinalIgnoreCase) ||
+                op1Span.Equals("DEFB", StringComparison.OrdinalIgnoreCase))
+            {
+                dataType = DataTypeEnum.db;
+            }
+            else if (op1Span.Equals("DW", StringComparison.OrdinalIgnoreCase) ||
+                     op1Span.Equals("DEFW", StringComparison.OrdinalIgnoreCase))
+            {
+                dataType = DataTypeEnum.dw;
+            }
+            else
+            {
+                return default;
+            }
+
+            while (idx < opString.Length && char.IsWhiteSpace(opString[idx]))
+            {
+                idx++;
+            }
+
+            var op2 = idx < opString.Length ? opString.Substring(idx) : "";
             var ops = AIName.ParseArguments(op2);
             return new OperationItemData(dataType, ops, lineItem, asmLoad);
         }

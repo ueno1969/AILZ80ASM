@@ -80,6 +80,11 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static string EscapeSequence(string target)
         {
+            if (target.IndexOf('\\') == -1)
+            {
+                return target;
+            }
+
             try
             {
                 target = Regex.Unescape(target);
@@ -105,7 +110,7 @@ namespace AILZ80ASM.AILight
                 }
 
                 var checkString = target.Substring(index, 2);
-                if (!EscapeSequenceCharTables.Any(m => string.Compare(m[0], checkString, true) == 0))
+                if (!EscapeSequenceCharTables.Any(m => string.Equals(m[0], checkString, StringComparison.OrdinalIgnoreCase)))
                 {
                     return false;
                 }
@@ -121,10 +126,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static bool IsCorrectOperation(string target)
         {
-            var result = default(bool);
-
-            IndexOfAnySkipString(target, new char[] { }, 0, out result);
-
+            IndexOfAnySkipStringSpan(target, ReadOnlySpan<char>.Empty, 0, out var result);
             return result;
         }
 
@@ -189,7 +191,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static int IndexOfSkipString(string target, char value, int startIndex)
         {
-            return IndexOfAnySkipString(target, new []{ value }, startIndex, out var _);
+            return IndexOfSkipString(target, value, startIndex, out var _);
         }
 
         /// <summary>
@@ -202,7 +204,55 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static int IndexOfSkipString(string target, char value, int startIndex, out bool isAllAsciiChars)
         {
-            return IndexOfAnySkipString(target, new[] { value }, startIndex, out isAllAsciiChars);
+            var skip = false;
+            var mode = 0;
+            isAllAsciiChars = true;
+            int len = target.Length;
+
+            for (var index = startIndex; index < len; index++)
+            {
+                char ch = target[index];
+                if (skip)
+                {
+                    skip = false;
+                }
+                else if (ch == '\'' && (mode == 0 || mode == 1))
+                {
+                    if (mode == 0 && (index > 0 && char.IsLetterOrDigit(target[index - 1])))
+                    {
+                        // アルファベットと数字に続く文字列開始記号は、無効とする
+                    }
+                    else
+                    {
+                        mode = (mode == 0 ? 1 : 0);
+                    }
+                }
+                else if (ch == '\"' && (mode == 0 || mode == 2))
+                {
+                    if (mode == 0 && (index > 0 && char.IsLetterOrDigit(target[index - 1])))
+                    {
+                        // アルファベットと数字に続く文字列開始記号は、無効とする
+                    }
+                    else
+                    {
+                        mode = (mode == 0 ? 2 : 0);
+                    }
+                }
+                else if (mode > 0 && ch == '\\')
+                {
+                    skip = true;
+                }
+                else if (mode == 0)
+                {
+                    if (ch == value)
+                    {
+                        return index;
+                    }
+                    isAllAsciiChars &= char.IsAscii(ch);
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>
@@ -213,7 +263,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static int IndexOfAnySkipString(string target, char[] anyOf)
         {
-            return IndexOfAnySkipString(target, anyOf, 0, out var _);
+            return IndexOfAnySkipStringSpan(target, anyOf, 0, out var _);
         }
 
         /// <summary>
@@ -225,7 +275,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static int IndexOfAnySkipString(string target, char value, int index)
         {
-            return IndexOfAnySkipString(target, new[] { value }, index, out var _);
+            return IndexOfSkipString(target, value, index, out var _);
         }
 
         /// <summary>
@@ -238,18 +288,24 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static int IndexOfAnySkipString(string target, char[] anyOf, int startIndex, out bool isAllAsciiChars)
         {
+            return IndexOfAnySkipStringSpan(target, anyOf, startIndex, out isAllAsciiChars);
+        }
+
+        private static int IndexOfAnySkipStringSpan(string target, ReadOnlySpan<char> anyOf, int startIndex, out bool isAllAsciiChars)
+        {
             var skip = false;
             var mode = 0;
-            var result = -1;
             isAllAsciiChars = true;
+            int len = target.Length;
 
-            for (var index = startIndex; index < target.Length; index++)
+            for (var index = startIndex; index < len; index++)
             {
+                char ch = target[index];
                 if (skip)
                 {
                     skip = false;
                 }
-                else if (target[index] == '\'' && (mode == 0 || mode == 1))
+                else if (ch == '\'' && (mode == 0 || mode == 1))
                 {
                     if (mode == 0 && (index > 0 && char.IsLetterOrDigit(target[index - 1])))
                     {
@@ -260,7 +316,7 @@ namespace AILZ80ASM.AILight
                         mode = (mode == 0 ? 1 : 0);
                     }
                 }
-                else if (target[index] == '\"' && (mode == 0 || mode == 2))
+                else if (ch == '\"' && (mode == 0 || mode == 2))
                 {
                     if (mode == 0 && (index > 0 && char.IsLetterOrDigit(target[index - 1])))
                     {
@@ -271,22 +327,21 @@ namespace AILZ80ASM.AILight
                         mode = (mode == 0 ? 2 : 0);
                     }
                 }
-                else if (mode > 0 && target[index] == '\\')
+                else if (mode > 0 && ch == '\\')
                 {
                     skip = true;
                 }
                 else if (mode == 0)
                 {
-                    if (anyOf.Any(m => m == target[index]))
+                    if (anyOf.IndexOf(ch) >= 0)
                     {
                         return index;
                     }
-                    isAllAsciiChars &= char.IsAscii(target[index]);
+                    isAllAsciiChars &= char.IsAscii(ch);
                 }
             }
 
-            return result;
-            
+            return -1;
         }
 
         /// <summary>

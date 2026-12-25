@@ -118,6 +118,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemInclude);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length <= 7 || (op[0] != 'i' && op[0] != 'I'))
+            {
+                return default(LineDetailItemInclude);
+            }
+
             var matched = CompiledRegexPatternInclude.Match(lineItem.OperationString);
             if (matched.Success)
             {

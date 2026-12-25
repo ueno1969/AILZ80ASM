@@ -44,6 +44,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemEqual);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length <= 3 || (op[0] != 'e' && op[0] != 'E'))
+            {
+                return default(LineDetailItemEqual);
+            }
+
             var matched = CompiledRegexPatternEqual.Match(lineItem.OperationString);
             if (matched.Success)
             {

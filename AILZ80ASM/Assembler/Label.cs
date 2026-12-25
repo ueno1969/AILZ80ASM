@@ -44,27 +44,27 @@ namespace AILZ80ASM.Assembler
 
         private static readonly string RegexPatternGlobalLabel = @"^\[(?<label>([a-zA-Z0-9!-/:-@\[-~]+))\]";
         private static readonly Regex CompiledRegexPatternGlobalLabel = new Regex(
-                RegexPatternGlobalLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase
+                RegexPatternGlobalLabel, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
         );
         private static readonly string RegexPatternLabel = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+)):+";
         private static readonly Regex CompiledRegexPatternLabel = new Regex(
-                RegexPatternLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase
+                RegexPatternLabel, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
         );
         private static readonly string RegexPatternSubLabel = @"(?<label>(^\.[a-zA-Z0-9!-/;-@\[-~]+:*))(\s+|$)";
         private static readonly Regex CompiledRegexPatternSubLabel = new Regex(
-                RegexPatternSubLabel, RegexOptions.Singleline | RegexOptions.IgnoreCase
+                RegexPatternSubLabel, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
         );
         private static readonly string RegexPatternValueLabel1 = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+:*))\s+(" + String.Join('|', AsmReservedWord.GetReservedWordsForLabel().Select(m => m.Name)) + @")\s+(?<value>(.+))";
         private static readonly Regex CompiledRegexPatternValueLabel1 = new Regex(
-                RegexPatternValueLabel1, RegexOptions.Singleline | RegexOptions.IgnoreCase
+                RegexPatternValueLabel1, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
         );
         private static readonly string RegexPatternValueLabel2 = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+\.[a-zA-Z0-9!-/:-@\[-~]+:*))\s+(" + String.Join('|', AsmReservedWord.GetReservedWordsForLabel().Select(m => m.Name)) + @")\s+(?<value>(.+))";
         private static readonly Regex CompiledRegexPatternValueLabel2 = new Regex(
-                RegexPatternValueLabel2, RegexOptions.Singleline | RegexOptions.IgnoreCase
+                RegexPatternValueLabel2, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
         );
         private static readonly string RegexPatternValueLabel3 = @"(?<label>(^[a-zA-Z0-9!-/:-@\[-~]+)):?\s*equ";
         private static readonly Regex CompiledRegexPatternValueLabel3 = new Regex(
-                RegexPatternValueLabel3, RegexOptions.Singleline | RegexOptions.IgnoreCase
+                RegexPatternValueLabel3, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
         );
 
         public string GlobalLabelName { get; private set; }
@@ -263,45 +263,119 @@ namespace AILZ80ASM.Assembler
 
         public static string GetLabelText(string lineString)
         {
-            var matchedGlobalLabel = CompiledRegexPatternGlobalLabel.Match(lineString);
-            if (matchedGlobalLabel.Success)
+            if (string.IsNullOrEmpty(lineString))
             {
-                return "[" + matchedGlobalLabel.Groups["label"].Value + "]";
+                return "";
             }
-            var matchedLabel = CompiledRegexPatternLabel.Match(lineString);
-            if (matchedLabel.Success)
+
+            char firstChar = lineString[0];
+            if (firstChar < '!' || firstChar > '~')
             {
-                var label = matchedLabel.Groups["label"].Value;
-                var startIndex = label.Length;
-                while (startIndex < lineString.Length && lineString[startIndex] == ':')
+                return "";
+            }
+
+            if (firstChar == '[')
+            {
+                var matchedGlobalLabel = CompiledRegexPatternGlobalLabel.Match(lineString);
+                if (matchedGlobalLabel.Success)
                 {
-                    startIndex++;
+                    return "[" + matchedGlobalLabel.Groups["label"].Value + "]";
+                }
+            }
+
+            int len = lineString.Length;
+            int firstSpaceIndex = -1;
+            bool hasColonInFirstToken = false;
+            for (int i = 0; i < len; i++)
+            {
+                char ch = lineString[i];
+                if (char.IsWhiteSpace(ch))
+                {
+                    firstSpaceIndex = i;
+                    break;
+                }
+                if (ch == ':')
+                {
+                    hasColonInFirstToken = true;
+                }
+            }
+
+            if (hasColonInFirstToken)
+            {
+                var matchedLabel = CompiledRegexPatternLabel.Match(lineString);
+                if (matchedLabel.Success)
+                {
+                    var label = matchedLabel.Groups["label"].Value;
+                    var startIndex = label.Length;
+                    while (startIndex < len && lineString[startIndex] == ':')
+                    {
+                        startIndex++;
+                    }
+
+                    return lineString.Substring(0, startIndex);
+                }
+            }
+
+            if (firstChar == '.')
+            {
+                var matchedSubLabel = CompiledRegexPatternSubLabel.Match(lineString);
+                if (matchedSubLabel.Success)
+                {
+                    return matchedSubLabel.Groups["label"].Value;
+                }
+            }
+
+            bool needCheckValueLabel = false;
+            if (firstSpaceIndex != -1)
+            {
+                int secondStart = firstSpaceIndex + 1;
+                while (secondStart < len && char.IsWhiteSpace(lineString[secondStart]))
+                {
+                    secondStart++;
+                }
+                if (secondStart < len)
+                {
+                    int secondEnd = secondStart;
+                    while (secondEnd < len && !char.IsWhiteSpace(lineString[secondEnd]))
+                    {
+                        secondEnd++;
+                    }
+                    var secondTokenSpan = lineString.AsSpan(secondStart, secondEnd - secondStart);
+                    if (AsmReservedWord.IsReservedWordForLabel(secondTokenSpan) ||
+                        secondTokenSpan.StartsWith("equ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        needCheckValueLabel = true;
+                    }
+                }
+            }
+
+            int firstTokenLen = firstSpaceIndex == -1 ? len : firstSpaceIndex;
+            if (!needCheckValueLabel &&
+                lineString.AsSpan(0, firstTokenLen).IndexOf("equ", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                needCheckValueLabel = true;
+            }
+
+            if (needCheckValueLabel)
+            {
+                var matchedValueLabel1 = CompiledRegexPatternValueLabel1.Match(lineString);
+                if (matchedValueLabel1.Success && !AsmReservedWord.ReservedWordsForLabelSet.Contains(matchedValueLabel1.Groups["label"].Value))
+                {
+                    return matchedValueLabel1.Groups["label"].Value;
                 }
 
-                return lineString.Substring(0, startIndex);
-            }
-            var matchedSubLabel = CompiledRegexPatternSubLabel.Match(lineString);
-            if (matchedSubLabel.Success)
-            {
-                return matchedSubLabel.Groups["label"].Value;
-            }
-            var matchedValueLabel1 = CompiledRegexPatternValueLabel1.Match(lineString);
-            if (matchedValueLabel1.Success && !AsmReservedWord.GetReservedWordsForLabel().Any(m => string.Compare(m.Name, matchedValueLabel1.Groups["label"].Value, true) == 0))
-            {
-                return matchedValueLabel1.Groups["label"].Value;
-            }
+                var matchedValueLabel2 = CompiledRegexPatternValueLabel2.Match(lineString);
+                if (matchedValueLabel2.Success && !AsmReservedWord.ReservedWordsForLabelSet.Contains(matchedValueLabel2.Groups["label"].Value))
+                {
+                    return matchedValueLabel2.Groups["label"].Value;
+                }
 
-            var matchedValueLabel2 = CompiledRegexPatternValueLabel2.Match(lineString);
-            if (matchedValueLabel2.Success && !AsmReservedWord.GetReservedWordsForLabel().Any(m => string.Compare(m.Name, matchedValueLabel2.Groups["label"].Value, true) == 0))
-            {
-                return matchedValueLabel2.Groups["label"].Value;
-            }
-
-            var matchedValueLabel3 = CompiledRegexPatternValueLabel3.Match(lineString);
-            if (matchedValueLabel3.Success)
-            {
-                // equの時には、ラベル指定可能にする
-                return matchedValueLabel3.Groups["label"].Value;
+                var matchedValueLabel3 = CompiledRegexPatternValueLabel3.Match(lineString);
+                if (matchedValueLabel3.Success)
+                {
+                    // equの時には、ラベル指定可能にする
+                    return matchedValueLabel3.Groups["label"].Value;
+                }
             }
 
             return "";

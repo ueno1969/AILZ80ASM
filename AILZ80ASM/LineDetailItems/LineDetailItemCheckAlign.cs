@@ -56,6 +56,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemCheckAlign);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length < 4 || (op[0] != 'c' && op[0] != 'C' && op[0] != 'e' && op[0] != 'E'))
+            {
+                return default(LineDetailItemCheckAlign);
+            }
+
             var startMatched_1   = CompiledRegexPatternStart_Arg1.Match(lineItem.OperationString);
             var startMatched_1_2 = CompiledRegexPatternStart_Arg1_2.Match(lineItem.OperationString);
             var endMatched = CompiledRegexPatternEnd.Match(lineItem.OperationString);

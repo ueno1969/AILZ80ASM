@@ -59,6 +59,16 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemMacroDefine);
             }
 
+            if (asmLoad.Share.LineDetailItemForExpandItem is not LineDetailItemMacroDefine)
+            {
+                var op = lineItem.OperationString;
+                if (op.IndexOf("macro", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    !op.Equals("endm", StringComparison.OrdinalIgnoreCase))
+                {
+                    return default(LineDetailItemMacroDefine);
+                }
+            }
+
             var startMatched = CompiledRegexPatternMacroStart.Match(lineItem.OperationString);
             var endMatched = CompiledRegexPatternMacroEnd.Match(lineItem.OperationString);
 

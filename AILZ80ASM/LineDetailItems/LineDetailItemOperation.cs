@@ -44,10 +44,10 @@ namespace AILZ80ASM.LineDetailItems
 
             var operationItem = default(OperationItem);
 
+            operationItem ??= OperationItemNone.Create(lineItem, asmLoad);
             operationItem ??= OperationItemOPCode.Create(lineItem, asmLoad);
             operationItem ??= OperationItemData.Create(lineItem, asmLoad);
             operationItem ??= OperationItemDataFill.Create(lineItem, asmLoad);
-            operationItem ??= OperationItemNone.Create(lineItem, asmLoad);
 
             if (operationItem != default)
             {

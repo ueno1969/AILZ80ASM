@@ -9,34 +9,38 @@ namespace AILZ80ASM.AILight
 {
     public static class AIName
     {
-        private static readonly string RegexPatternLabelValidate = @"^[a-zA-Z0-9_]+$";
-        private static readonly Regex CompiledRegexPatternLabelValidate = new Regex(
-            RegexPatternLabelValidate, RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternMacroValidate = @"^[a-zA-Z0-9_()]+$";
-        private static readonly Regex CompiledRegexPatternMacroValidate = new Regex(
-            RegexPatternMacroValidate, RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternLocalLabelNOValidate = @"^[a-zA-Z0-9_]+$";
-        private static readonly Regex CompiledRegexPatternLocalLabelNOValidate = new Regex(
-            RegexPatternLocalLabelNOValidate, RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternLocalLabelATValidate = @"^@[0-9]+$";
-        private static readonly Regex CompiledRegexPatternLocalLabelATValidate = new Regex(
-            RegexPatternLocalLabelATValidate, RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
         private static readonly string RegexPatternLocalLabelANValidate = @"^@@(?<labelValue>([0-9]*))$";
         private static readonly Regex CompiledRegexPatternLocalLabelANValidate = new Regex(
-            RegexPatternLocalLabelANValidate, RegexOptions.Singleline | RegexOptions.IgnoreCase
+            RegexPatternLocalLabelANValidate, RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase
         );
-        private static readonly string RegexPatternLabelInvalid = @"^[0-9]";
-        private static readonly Regex CompiledRegexPatternLabelInvalid = new Regex(
-            RegexPatternLabelInvalid, RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
-        private static readonly string RegexPatternCharMapInvalid = @"^@[a-zA-Z0-9_]+$";
-        private static readonly Regex CompiledRegexPatternCharMapInvalid = new Regex(
-            RegexPatternCharMapInvalid, RegexOptions.Singleline | RegexOptions.IgnoreCase
-        );
+        private static readonly char[] InvalidNameChars = new[] { ':', '.', ' ' };
+        private static readonly char[] ParenthesisChars = new[] { '(', ')' };
+
+        private static bool IsAllIdentifierChars(string target)
+        {
+            for (int i = 0; i < target.Length; i++)
+            {
+                char ch = target[i];
+                if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_'))
+                {
+                    return false;
+                }
+            }
+            return target.Length > 0;
+        }
+
+        private static bool IsAllMacroIdentifierChars(string target)
+        {
+            for (int i = 0; i < target.Length; i++)
+            {
+                char ch = target[i];
+                if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '(' || ch == ')'))
+                {
+                    return false;
+                }
+            }
+            return target.Length > 0;
+        }
 
         public static bool DeclareLabelValidate(string target, AsmLoad asmLoad)
         {
@@ -186,7 +190,7 @@ namespace AILZ80ASM.AILight
             }
 
             // ()は使えない
-            if (target.IndexOfAny(new[] { '(', ')' }) != -1)
+            if (target.IndexOfAny(ParenthesisChars) != -1)
             {
                 return false;
             }
@@ -223,7 +227,12 @@ namespace AILZ80ASM.AILight
                 return Array.Empty<string>();
             }
 
-            var argumentList = new List<string>();
+            if (target.IndexOf(',') == -1)
+            {
+                return new[] { target.Trim() };
+            }
+
+            var argumentList = new List<string>(4);
             var startIndex = 0;
             var index = 0;
 
@@ -288,12 +297,12 @@ namespace AILZ80ASM.AILight
         public static bool ValidateCharMapName(string target, AsmLoad asmLoad)
         {
             //先頭は@から始まるので、@を抜いて判断
-            if (target.Length <= 1 || !ValidateName(target.Substring(1), asmLoad))
+            if (target.Length <= 1 || target[0] != '@' || !ValidateName(target.Substring(1), asmLoad))
             {
                 return false;
             }
 
-            return CompiledRegexPatternCharMapInvalid.Match(target).Success;
+            return true;
         }
 
         /// <summary>
@@ -303,7 +312,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         public static bool ValidateNameEndArgument(string target)
         {
-            return !AsmReservedWord.GetReservedWordsForEndArgument().Any(m => string.Compare(target, m.Name, true) == 0);
+            return !AsmReservedWord.ReservedWordsForEndArgumentSet.Contains(target);
         }
 
         /// <summary>
@@ -319,8 +328,13 @@ namespace AILZ80ASM.AILight
                 return false;
             }
 
-            // 含まれてはいけない文字の調査
-            if (target.ToArray().Any(m => ":. ".Contains(m)))
+            char first = target[0];
+            if (first >= '0' && first <= '9')
+            {
+                return false;
+            }
+
+            if (!IsAllIdentifierChars(target))
             {
                 return false;
             }
@@ -340,8 +354,7 @@ namespace AILZ80ASM.AILight
                 return false;
             }
 
-            return CompiledRegexPatternLabelValidate.Match(target).Success &&
-                   !CompiledRegexPatternLabelInvalid.Match(target).Success;
+            return true;
         }
 
         /// <summary>
@@ -357,8 +370,13 @@ namespace AILZ80ASM.AILight
                 return false;
             }
 
-            // 含まれてはいけない文字の調査
-            if (target.ToArray().Any(m => ":. ".Contains(m)))
+            char first = target[0];
+            if (first >= '0' && first <= '9')
+            {
+                return false;
+            }
+
+            if (!IsAllMacroIdentifierChars(target))
             {
                 return false;
             }
@@ -378,8 +396,7 @@ namespace AILZ80ASM.AILight
                 return false;
             }
 
-            return CompiledRegexPatternMacroValidate.Match(target).Success &&
-                   !CompiledRegexPatternLabelInvalid.Match(target).Success;
+            return true;
         }
 
         private static bool ValidateNameForLocalLabel(string target, AsmLoad asmLoad)
@@ -390,31 +407,50 @@ namespace AILZ80ASM.AILight
             }
 
             // 含まれてはいけない文字の調査
-            if (target.ToArray().Any(m => ":. ".Contains(m)))
+            if (target.IndexOfAny(InvalidNameChars) != -1)
             {
                 return false;
             }
 
-            var regex = CompiledRegexPatternLocalLabelANValidate.Match(target);
-            if (regex.Success)
+            if (target.StartsWith("@@", StringComparison.Ordinal))
             {
-                var valueString= regex.Groups["labelValue"].Value;
-                if (valueString.Length > 0)
+                var regex = CompiledRegexPatternLocalLabelANValidate.Match(target);
+                if (regex.Success)
                 {
-                    var sum = Convert.ToInt32(valueString[0]);
-                    if (Guid.TryParse(valueString.Substring(1), out var anonGuid))
+                    var valueString = regex.Groups["labelValue"].Value;
+                    if (valueString.Length > 0)
                     {
-                        var checkSum = anonGuid.ToByteArray().Select(m => (int)m).Sum() % 10;
-                        return (sum == checkSum);
+                        var sum = Convert.ToInt32(valueString[0]);
+                        if (Guid.TryParse(valueString.Substring(1), out var anonGuid))
+                        {
+                            var checkSum = anonGuid.ToByteArray().Select(m => (int)m).Sum() % 10;
+                            return (sum == checkSum);
+                        }
+                        return false;
                     }
+                    return true;
+                }
+                return false;
+            }
+
+            if (target[0] == '@')
+            {
+                if (target.Length < 2)
+                {
                     return false;
+                }
+                for (int i = 1; i < target.Length; i++)
+                {
+                    char ch = target[i];
+                    if (ch < '0' || ch > '9')
+                    {
+                        return false;
+                    }
                 }
                 return true;
             }
 
-            // @と通常ラベルの処理
-            return CompiledRegexPatternLocalLabelATValidate.Match(target).Success ||
-                   CompiledRegexPatternLocalLabelNOValidate.Match(target).Success;
+            return IsAllIdentifierChars(target);
         }
 
         /// <summary>
@@ -430,8 +466,13 @@ namespace AILZ80ASM.AILight
                 return false;
             }
 
-            // 含まれてはいけない文字の調査
-            if (target.ToArray().Any(m => ":. ".Contains(m)))
+            char first = target[0];
+            if (first >= '0' && first <= '9')
+            {
+                return false;
+            }
+
+            if (!IsAllIdentifierChars(target))
             {
                 return false;
             }
@@ -441,8 +482,7 @@ namespace AILZ80ASM.AILight
                 return false;
             }
 
-            return CompiledRegexPatternLabelValidate.Match(target).Success &&
-                   !CompiledRegexPatternLabelInvalid.Match(target).Success;
+            return true;
         }
 
         /// <summary>
@@ -453,24 +493,7 @@ namespace AILZ80ASM.AILight
         /// <returns></returns>
         private static bool ValidateNameForFunctionArgument(string target, AsmLoad asmLoad)
         {
-            if (string.IsNullOrEmpty(target))
-            {
-                return false;
-            }
-
-            // 含まれてはいけない文字の調査
-            if (target.ToArray().Any(m => ":. ".Contains(m)))
-            {
-                return false;
-            }
-
-            if (AIValue.IsNumber(target))
-            {
-                return false;
-            }
-
-            return CompiledRegexPatternLabelValidate.Match(target).Success &&
-                   !CompiledRegexPatternLabelInvalid.Match(target).Success;
+            return ValidateNameForFunction(target, asmLoad);
         }
 
     }

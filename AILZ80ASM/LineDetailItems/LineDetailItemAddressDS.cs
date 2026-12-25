@@ -34,6 +34,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemAddressDS);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length <= 2 || (op[0] != 'd' && op[0] != 'D'))
+            {
+                return default(LineDetailItemAddressDS);
+            }
+
             var matched = CompiledRegexPatternDS.Match(lineItem.OperationString);
             if (matched.Success)
             {

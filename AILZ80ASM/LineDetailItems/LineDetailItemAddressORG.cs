@@ -35,6 +35,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemAddressORG);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length <= 3 || (op[0] != 'o' && op[0] != 'O'))
+            {
+                return default(LineDetailItemAddressORG);
+            }
+
             var matched = CompiledRegexPatternORG.Match(lineItem.OperationString);
             if (matched.Success)
             {

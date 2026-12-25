@@ -27,6 +27,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemFunctionDefine);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length < 10 || (op[0] != 'f' && op[0] != 'F'))
+            {
+                return default(LineDetailItemFunctionDefine);
+            }
+
             var matched = CompiledRegexPatternFunction.Match(lineItem.OperationString);
 
             if (matched.Success)

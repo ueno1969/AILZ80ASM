@@ -40,24 +40,39 @@ namespace AILZ80ASM.OperationItems
 
         public static OperationItemDataFill Create(LineItem lineItem, AsmLoad asmLoad)
         {
-            var matched = CompiledRegexPatternDataOP.Match(lineItem.OperationString);
-
-            var op1 = matched.Groups["op1"].Value;
-            var op2 = matched.Groups["op2"].Value;
-            var dataType = default(DataTypeEnum);
-
-            switch (op1.ToUpper())
+            var opString = lineItem.OperationString;
+            if (opString.Length < 5 || (opString[0] != 'd' && opString[0] != 'D'))
             {
-                case "DBFIL":
-                    dataType = DataTypeEnum.dbfill;
-                    break;
-                case "DWFIL":
-                    dataType = DataTypeEnum.dwfill;
-                    break;
-                default:
-                    return default;
+                return default;
             }
 
+            int idx = 0;
+            while (idx < opString.Length && !char.IsWhiteSpace(opString[idx]))
+            {
+                idx++;
+            }
+
+            var op1Span = opString.AsSpan(0, idx);
+            DataTypeEnum dataType;
+            if (op1Span.Equals("DBFIL", StringComparison.OrdinalIgnoreCase))
+            {
+                dataType = DataTypeEnum.dbfill;
+            }
+            else if (op1Span.Equals("DWFIL", StringComparison.OrdinalIgnoreCase))
+            {
+                dataType = DataTypeEnum.dwfill;
+            }
+            else
+            {
+                return default;
+            }
+
+            while (idx < opString.Length && char.IsWhiteSpace(opString[idx]))
+            {
+                idx++;
+            }
+
+            var op2 = idx < opString.Length ? opString.Substring(idx) : "";
             var ops = AIName.ParseArguments(op2);
             return new OperationItemDataFill(dataType, ops, lineItem, asmLoad);
         }

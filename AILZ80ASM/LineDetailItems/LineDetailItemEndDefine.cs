@@ -50,6 +50,12 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemEndDefine);
             }
 
+            var op = lineItem.OperationString;
+            if (op.Length < 3 || (op[0] != 'e' && op[0] != 'E'))
+            {
+                return default(LineDetailItemEndDefine);
+            }
+
             var matched = CompiledRegexPatternEnd.Match(lineItem.OperationString);
             if (matched.Success)
             {

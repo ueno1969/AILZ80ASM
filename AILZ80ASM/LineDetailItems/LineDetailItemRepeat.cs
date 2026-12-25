@@ -102,6 +102,15 @@ namespace AILZ80ASM.LineDetailItems
                 return default(LineDetailItemRepeat);
             }
 
+            if (asmLoad.Share.LineDetailItemForExpandItem is not LineDetailItemRepeat)
+            {
+                var op = lineItem.OperationString;
+                if (op.Length < 4 || (op[0] != 'r' && op[0] != 'R' && op[0] != 'e' && op[0] != 'E'))
+                {
+                    return default(LineDetailItemRepeat);
+                }
+            }
+
             var startMatched = CompiledRegexPatternRepeatFullStart.Match(lineItem.OperationString);
             var startSimpleMatched = CompiledRegexPatternRepeatSimpleStart.Match(lineItem.OperationString);
             var endMatched = CompiledRegexPatternRepeatEnd.Match(lineItem.OperationString);

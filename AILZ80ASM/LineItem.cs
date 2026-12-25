@@ -70,6 +70,19 @@ namespace AILZ80ASM
 
         public void CreateLineDetailItem(AsmLoad asmLoad)
         {
+            if (string.IsNullOrEmpty(LabelString) &&
+                IsCollectOperationString &&
+                asmLoad.Share.LineDetailItemForExpandItem == default &&
+                !asmLoad.Scope.AssembleEndFlg)
+            {
+                var opDetail = LineDetailItemOperation.Create(this, asmLoad.GetOperationSnapshot());
+                if (opDetail != default)
+                {
+                    LineDetailItem = opDetail;
+                    return;
+                }
+            }
+
             // LineDetailItem作成
             asmLoad.CreateScope(localAsmLoad => 
             {

@@ -30,6 +30,36 @@ namespace AILZ80ASM.Assembler
         // スコープの親
         private AsmLoad ParentAsmLoad { get; set; } = default;
 
+        // 状態未変更の通常命令用スコープスナップショットキャッシュ
+        private AsmLoad _cachedOperationSnapshot;
+        private string _snapGlobalLabelName;
+        private string _snapLabelName;
+        private string _snapSubLabelName;
+        private bool _snapAssembleEndFlg;
+        private bool _snapIsRegisterLabel;
+
+        internal AsmLoad GetOperationSnapshot()
+        {
+            var s = this.Scope;
+            if (_cachedOperationSnapshot != null &&
+                _snapGlobalLabelName == s.GlobalLabelName &&
+                _snapLabelName == s.LabelName &&
+                _snapSubLabelName == s.SubLabelName &&
+                _snapAssembleEndFlg == s.AssembleEndFlg &&
+                _snapIsRegisterLabel == s.IsRegisterLabel)
+            {
+                return _cachedOperationSnapshot;
+            }
+
+            _snapGlobalLabelName = s.GlobalLabelName;
+            _snapLabelName = s.LabelName;
+            _snapSubLabelName = s.SubLabelName;
+            _snapAssembleEndFlg = s.AssembleEndFlg;
+            _snapIsRegisterLabel = s.IsRegisterLabel;
+            _cachedOperationSnapshot = new AsmLoad(this.AssembleOption, this.ISA, this.Share, s.CreateScope(), this.ParentAsmLoad);
+            return _cachedOperationSnapshot;
+        }
+
 
         public bool IsNamespaceUsed {
             get
@@ -98,8 +128,10 @@ namespace AILZ80ASM.Assembler
             Share.LoadFiles = new Stack<FileInfo>();
             Share.LoadMacros = new Stack<Macro>();
             Share.ListedFiles = new List<FileInfo>();
+            Share.ListedFileNamesSet = new HashSet<string>(StringComparer.Ordinal);
             Share.AsmStep = AsmLoadShare.AsmStepEnum.None;
             Share.PragmaOnceFiles = new List<FileInfo>();
+            Share.PragmaOnceFilesDic = new Dictionary<string, FileInfo>(StringComparer.Ordinal);
             Share.CharMapConverter = new CharMaps.CharMapConverter();
             Share.AsmLists = new List<AsmList>();
             Share.GapByte = assembleOption.GapByte;
@@ -110,11 +142,18 @@ namespace AILZ80ASM.Assembler
             Share.CheckLineDetailItemStack = new Stack<LineDetailItemCheck>();
 
             Scope = new AsmLoadScope();
-            Scope.Labels = new List<Label>();
-            Scope.Macros = new List<Macro>();
-            Scope.Functions = new List<Function>();
-            Scope.GlobalLabelNames = new List<string>();
+            Scope.InitializeCollections();
             Scope.IsRegisterLabel = false;
+            _cachedOperationSnapshot = null;
+        }
+
+        private AsmLoad(AsmOption assembleOption, ISA isa, AsmLoadShare share, AsmLoadScope scope, AsmLoad parentAsmLoad)
+        {
+            AssembleOption = assembleOption;
+            ISA = isa;
+            Share = share;
+            Scope = scope;
+            ParentAsmLoad = parentAsmLoad;
         }
 
         /// <summary>
@@ -130,8 +169,10 @@ namespace AILZ80ASM.Assembler
             Share.LoadFiles = new Stack<FileInfo>();
             Share.LoadMacros = new Stack<Macro>();
             Share.ListedFiles = new List<FileInfo>();
+            Share.ListedFileNamesSet = new HashSet<string>(StringComparer.Ordinal);
             Share.AsmStep = AsmLoadShare.AsmStepEnum.None;
             Share.PragmaOnceFiles = new List<FileInfo>();
+            Share.PragmaOnceFilesDic = new Dictionary<string, FileInfo>(StringComparer.Ordinal);
             Share.CharMapConverter = new CharMaps.CharMapConverter();
             Share.AsmLists = new List<AsmList>();
             Share.GapByte = AssembleOption.GapByte;
@@ -142,11 +183,9 @@ namespace AILZ80ASM.Assembler
             Share.CheckLineDetailItemStack = new Stack<LineDetailItemCheck>();
 
             Scope = new AsmLoadScope();
-            Scope.Labels = new List<Label>();
-            Scope.Macros = new List<Macro>();
-            Scope.Functions = new List<Function>();
-            Scope.GlobalLabelNames = new List<string>();
+            Scope.InitializeCollections();
             Scope.IsRegisterLabel = false;
+            _cachedOperationSnapshot = null;
         }
 
         /// <summary>
@@ -155,12 +194,7 @@ namespace AILZ80ASM.Assembler
         /// <param name="func"></param>
         public void CreateScope(Action<AsmLoad> func)
         {
-            var asmLoad = new AsmLoad(this.AssembleOption, this.ISA)
-            {
-                Share = this.Share,
-            };
-            asmLoad.Scope = this.Scope.CreateScope();
-            asmLoad.ParentAsmLoad = this.ParentAsmLoad;
+            var asmLoad = new AsmLoad(this.AssembleOption, this.ISA, this.Share, this.Scope.CreateScope(), this.ParentAsmLoad);
 
             func.Invoke(asmLoad);
 
@@ -176,15 +210,11 @@ namespace AILZ80ASM.Assembler
         /// <returns></returns>
         public AIValue CreateLocalScope(string globalLabelName, string labelName, Func<AsmLoad, AIValue> func)
         {
-            var asmLoad = new AsmLoad(this.AssembleOption, this.ISA)
-            {
-                Share = this.Share,
-            };
-            asmLoad.Scope = this.Scope.CreateLocalScope();
-            asmLoad.Scope.GlobalLabelName = globalLabelName;
-            asmLoad.Scope.LabelName = labelName;
-            asmLoad.Scope.GlobalLabelNames.Add(globalLabelName);
-            asmLoad.ParentAsmLoad = this;
+            var localScope = this.Scope.CreateLocalScope();
+            localScope.GlobalLabelName = globalLabelName;
+            localScope.LabelName = labelName;
+            localScope.RegisterGlobalLabelName(globalLabelName);
+            var asmLoad = new AsmLoad(this.AssembleOption, this.ISA, this.Share, localScope, this);
 
             return func.Invoke(asmLoad);
         }
@@ -240,16 +270,13 @@ namespace AILZ80ASM.Assembler
             if (label.LabelLevel == Label.LabelLevelEnum.GlobalLabel)
             {
                 // ラベルと同じ名前は付けられない
-                if (this.Scope.Labels.Any(m => string.Compare(m.LabelName, label.LabelFullName, true) == 0))
+                if (this.Scope.ContainsLabelName(label.LabelFullName))
                 {
                     throw new ErrorAssembleException(Error.ErrorCodeEnum.E0017, label.LabelFullName);
                 }
 
-                if (!this.Scope.GlobalLabelNames.Any(m => string.Compare(m, label.LabelFullName, true) == 0))
-                {
-                    // ネームスペースが変わるときには保存する
-                    this.Scope.GlobalLabelNames.Add(label.LabelFullName);
-                }
+                // ネームスペースが変わるときには保存する
+                this.Scope.RegisterGlobalLabelName(label.LabelFullName);
                 this.Scope.GlobalLabelName = label.GlobalLabelName;
                 this.Scope.LabelName = label.LabelName;
                 this.Scope.SubLabelName = label.SubLabelName;
@@ -257,7 +284,7 @@ namespace AILZ80ASM.Assembler
             else
             {
                 // ネームスペースとと同じ名前は付けられない
-                if (this.Scope.GlobalLabelNames.Any(m => string.Compare(m, label.LabelName, true) == 0))
+                if (label.LabelName != null && this.Scope.ContainsGlobalLabelName(label.LabelName))
                 {
                     throw new ErrorAssembleException(Error.ErrorCodeEnum.E0018, label.LabelName);
                 }
@@ -318,15 +345,14 @@ namespace AILZ80ASM.Assembler
         /// </summary>
         public void ValidateLabels()
         {
-            var originalLabels = new List<Label>();
+            var originalLabels = new Dictionary<string, Label>(this.Scope.Labels.Count, StringComparer.OrdinalIgnoreCase);
 
             foreach (var label in this.Scope.Labels.Where(m => m.LabelLevel != Label.LabelLevelEnum.GlobalLabel))
             {
-                var originalLabel = originalLabels.FirstOrDefault(m => string.Compare(m.LabelFullName, label.LabelFullName, true) == 0);
-                if (originalLabel == default)
+                if (!originalLabels.TryGetValue(label.LabelFullName, out var originalLabel))
                 {
                     // 一致しない場合
-                    originalLabels.Add(label);
+                    originalLabels.Add(label.LabelFullName, label);
                 }
                 else
                 {
@@ -415,27 +441,25 @@ namespace AILZ80ASM.Assembler
             if (label.LabelLevel == Label.LabelLevelEnum.GlobalLabel)
             {
                 // ラベルと同じ名前は付けられない
-                if (this.Scope.Labels.Any(m => string.Compare(m.LabelName, label.LabelFullName, true) == 0))
+                if (this.Scope.ContainsLabelName(label.LabelFullName))
                 {
                     throw new ErrorAssembleException(Error.ErrorCodeEnum.E0017, label.LabelFullName);
                 }
 
-                if (!this.Scope.GlobalLabelNames.Any(m => string.Compare(m, label.LabelFullName, true) == 0))
-                {
-                    // ネームスペースが変わるときには保存する
-                    this.Scope.GlobalLabelNames.Add(label.LabelFullName);
-                }
+                // ネームスペースが変わるときには保存する
+                this.Scope.RegisterGlobalLabelName(label.LabelFullName);
                 this.Scope.GlobalLabelName = label.GlobalLabelName;
                 this.Scope.LabelName = label.LabelName;
             }
             else
             {
                 // ネームスペースとと同じ名前は付けられない
-                if (this.Scope.GlobalLabelNames.Any(m => string.Compare(m, label.LabelName, true) == 0))
+                if (label.LabelName != null && this.Scope.ContainsGlobalLabelName(label.LabelName))
                 {
                     throw new ErrorAssembleException(Error.ErrorCodeEnum.E0018, label.LabelName);
                 }
                 this.Scope.Labels.Add(label);
+                this.Scope.RegisterLabelIndex(label);
                 if (label.LabelType == Label.LabelTypeEnum.Equ || label.LabelType == Label.LabelTypeEnum.Adr)
                 {
                     this.Scope.LabelName = label.LabelName;
@@ -453,11 +477,14 @@ namespace AILZ80ASM.Assembler
         /// <exception cref="ErrorAssembleException"></exception>
         public void AddFunction(Function function)
         {
-            if (this.Scope.Functions.Any(m => string.Compare(m.FullName, function.FullName, true) == 0))
+            var t = this.Scope.Tables;
+            t.FunctionsByFullName ??= new Dictionary<string, Function>(StringComparer.OrdinalIgnoreCase);
+            if (t.FunctionsByFullName.ContainsKey(function.FullName))
             {
                 throw new ErrorAssembleException(Error.ErrorCodeEnum.E4001);
             }
             this.Scope.Functions.Add(function);
+            t.FunctionsByFullName.Add(function.FullName, function);
         }
 
         /// <summary>
@@ -467,11 +494,21 @@ namespace AILZ80ASM.Assembler
         /// <exception cref="ErrorAssembleException"></exception>
         public void AddMacro(Macro macro)
         {
-            if (this.Scope.Macros.Any(m => string.Compare(m.FullName, macro.FullName, true) == 0))
+            var t = this.Scope.Tables;
+            t.MacrosByFullName ??= new Dictionary<string, Macro>(StringComparer.OrdinalIgnoreCase);
+            if (t.MacrosByFullName.ContainsKey(macro.FullName))
             {
                 throw new ErrorAssembleException(Error.ErrorCodeEnum.E3010);
             }
             this.Scope.Macros.Add(macro);
+            t.MacrosByFullName.Add(macro.FullName, macro);
+            t.MacrosByShortName ??= new Dictionary<string, List<Macro>>(StringComparer.OrdinalIgnoreCase);
+            if (!t.MacrosByShortName.TryGetValue(macro.Name, out var shortList))
+            {
+                shortList = new List<Macro>();
+                t.MacrosByShortName.Add(macro.Name, shortList);
+            }
+            shortList.Add(macro);
         }
 
         /// <summary>
@@ -499,6 +536,7 @@ namespace AILZ80ASM.Assembler
         public void AddListedFile(FileInfo fileInfo)
         {
             this.Share.ListedFiles.Add(fileInfo);
+            this.Share.ListedFileNamesSet.Add(fileInfo.FullName);
         }
 
         /// <summary>
@@ -517,16 +555,18 @@ namespace AILZ80ASM.Assembler
         public void AddPragmaOnceFileInfo(FileInfo fileInfo)
         {
             this.Share.PragmaOnceFiles.Add(fileInfo);
+            this.Share.PragmaOnceFilesDic.TryAdd(fileInfo.GetFullNameCaseSensitivity(), fileInfo);
         }
 
         public bool ListedFileExists(FileInfo fileInfo)
         {
-            return this.Share.ListedFiles.Any(m => m.FullName == fileInfo.FullName);
+            return this.Share.ListedFileNamesSet.Contains(fileInfo.FullName);
         }
 
         public void ListedFileClear()
         {
             this.Share.ListedFiles.Clear();
+            this.Share.ListedFileNamesSet.Clear();
         }
 
         public string FindGlobalLabelName(string target)
@@ -535,8 +575,8 @@ namespace AILZ80ASM.Assembler
 
             while (targetAsmLoad != default)
             {
-                var name = targetAsmLoad.Scope.GlobalLabelNames.Where(m => string.Equals(m, target, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
-                if (name != default)
+                if (targetAsmLoad.Scope.Tables != null &&
+                    targetAsmLoad.Scope.Tables.TryGetGlobalLabelName(target, out var name))
                 {
                     return name;
                 }
@@ -553,26 +593,18 @@ namespace AILZ80ASM.Assembler
                 while (targetAsmLoad != default)
                 {
                     var s = targetAsmLoad.Scope;
-                    var labels = s.Labels;
-                    var globalName = s.GlobalLabelName;
-                    if (labels != null && globalName != null)
+                    var byGlobal = s.Tables?.LabelsByGlobalAndName;
+                    if (byGlobal != null &&
+                        s.GlobalLabelName != null &&
+                        byGlobal.TryGetValue(s.GlobalLabelName, out var simpleDic) &&
+                        simpleDic.TryGetValue(target, out foundLabel))
                     {
-                        for (int i = 0; i < labels.Count; i++)
-                        {
-                            var label = labels[i];
-                            if (label.LabelLevel == Label.LabelLevelEnum.Label &&
-                                string.Equals(label.GlobalLabelName, globalName, StringComparison.OrdinalIgnoreCase) &&
-                                string.Equals(label.LabelName, target, StringComparison.OrdinalIgnoreCase))
-                            {
-                                foundLabel = label;
-                                return true;
-                            }
-                        }
+                        return true;
                     }
                     targetAsmLoad = targetAsmLoad.ParentAsmLoad;
                 }
                 foundLabel = default;
-                return true;
+                return true; // ドット無しは曖昧複数ヒットになり得ないため確定（foundLabel == null で未定義確定）
             }
 
             foundLabel = default;
@@ -581,17 +613,25 @@ namespace AILZ80ASM.Assembler
 
         public Label[] FindLabels(string target)
         {
+            if (TryFindSingleLabelFast(target, out var fastLabel))
+            {
+                return fastLabel != null ? new[] { fastLabel } : Array.Empty<Label>();
+            }
+
             try
             {
-                if (target.StartsWith(".@@"))
+                if (target.StartsWith(".@@", StringComparison.Ordinal))
                 {
                     var targetAsmLoad = this;
                     while (targetAsmLoad != default)
                     {
-                        var labels = targetAsmLoad.Scope.Labels.Where(m => m.GlobalLabelName == targetAsmLoad.Scope.GlobalLabelName && m.LabelLevel == Label.LabelLevelEnum.AnonLabel);
-                        if (labels.Count() > 0)
+                        var anonDic = targetAsmLoad.Scope.Tables?.AnonLabelsByGlobal;
+                        if (anonDic != null &&
+                            targetAsmLoad.Scope.GlobalLabelName != null &&
+                            anonDic.TryGetValue(targetAsmLoad.Scope.GlobalLabelName, out var anonLabels) &&
+                            anonLabels.Count > 0)
                         {
-                            return labels.ToArray();
+                            return anonLabels.ToArray();
                         }
                         targetAsmLoad = targetAsmLoad.ParentAsmLoad;
                     }
@@ -602,18 +642,25 @@ namespace AILZ80ASM.Assembler
                     var targetAsmLoad = this;
                     while (targetAsmLoad != default)
                     {
-                        var labelFullName = Label.GetLabelFullName(target, targetAsmLoad);
-                        var scopelabels = targetAsmLoad.Scope.Labels.Where(m => string.Equals(m.LabelFullName, labelFullName, StringComparison.OrdinalIgnoreCase));
-                        var label = scopelabels.FirstOrDefault();
-                        if (label != default)
+                        var fullDic = targetAsmLoad.Scope.Tables?.LabelsByFullName;
+                        if (fullDic != null && fullDic.Count > 0)
                         {
-                            return new[] { label };
+                            var labelFullName = Label.GetLabelFullName(target, targetAsmLoad);
+                            if (fullDic.TryGetValue(labelFullName, out var label))
+                            {
+                                return new[] { label };
+                            }
+                        }
+                        else
+                        {
+                            // ラベルが存在しないスコープでも指定名の構文検証（ABC..GHI 等）は必要なら通す
+                            _ = Label.GetLabelFullName(target, targetAsmLoad);
                         }
                         targetAsmLoad = targetAsmLoad.ParentAsmLoad;
                     }
                 }
                 // テンポラリーラベルを処理
-                if (target.StartsWith(".@"))
+                if (target.StartsWith(".@", StringComparison.Ordinal))
                 {
                     // .@のみの指定の場合
                     {
@@ -621,12 +668,14 @@ namespace AILZ80ASM.Assembler
                         target = $"{targetAsmLoad.Scope.LabelName}.{target}";
                         while (targetAsmLoad != default)
                         {
-                            var labelFullName = Label.GetLabelFullName(target, targetAsmLoad);
-                            var scopelabels = targetAsmLoad.Scope.Labels.Where(m => string.Compare(m.LabelFullName, labelFullName, true) == 0);
-                            var label = scopelabels.FirstOrDefault();
-                            if (label != default)
+                            var fullDic = targetAsmLoad.Scope.Tables?.LabelsByFullName;
+                            if (fullDic != null && fullDic.Count > 0)
                             {
-                                return new[] { label };
+                                var labelFullName = Label.GetLabelFullName(target, targetAsmLoad);
+                                if (fullDic.TryGetValue(labelFullName, out var label))
+                                {
+                                    return new[] { label };
+                                }
                             }
                             targetAsmLoad = targetAsmLoad.ParentAsmLoad;
                         }
@@ -637,22 +686,24 @@ namespace AILZ80ASM.Assembler
                         var targetAsmLoad = this;
                         while (targetAsmLoad != default)
                         {
-                            var labelFullName = Label.GetLabelFullName(target, targetAsmLoad);
-                            var labelNames = labelFullName.Split(".");
-                            var scopelabels = targetAsmLoad.Scope.Labels.Where(m => string.Equals(m.GlobalLabelName, labelNames[0], StringComparison.OrdinalIgnoreCase) &&
-                                                                               string.Equals(m.LabelName, labelNames[1], StringComparison.OrdinalIgnoreCase) &&
-                                                                               string.Equals(m.TmpLabelName, labelNames[3], StringComparison.OrdinalIgnoreCase));
-
-                            if (scopelabels.Count() > 0)
+                            var tmpDic = targetAsmLoad.Scope.Tables?.TmpLabelsByKey;
+                            if (tmpDic != null && tmpDic.Count > 0)
                             {
-                                return scopelabels.ToArray();
+                                var labelFullName = Label.GetLabelFullName(target, targetAsmLoad);
+                                var labelNames = labelFullName.Split('.');
+                                var tmpKey = $"{labelNames[0]}.{labelNames[1]}.{labelNames[3]}";
+                                if (tmpDic.TryGetValue(tmpKey, out var tmpLabels) &&
+                                    tmpLabels.Count > 0)
+                                {
+                                    return tmpLabels.ToArray();
+                                }
                             }
                             targetAsmLoad = targetAsmLoad.ParentAsmLoad;
                         }
                     }
                 }
 
-                return new Label[] { };
+                return Array.Empty<Label>();
             }
             catch (ErrorAssembleException)
             {
@@ -660,7 +711,7 @@ namespace AILZ80ASM.Assembler
             }
             catch
             {
-                return new Label[] { };
+                return Array.Empty<Label>();
             }
         }
 
@@ -717,11 +768,14 @@ namespace AILZ80ASM.Assembler
 
             while (targetAsmLoad != default)
             {
-                var longFunctionName = Function.GetFunctionFullName(target, targetAsmLoad);
-                var function = targetAsmLoad.Scope.Functions.Where(m => string.Compare(m.FullName, longFunctionName, true) == 0).FirstOrDefault();
-                if (function != default)
+                var funcDic = targetAsmLoad.Scope.Tables?.FunctionsByFullName;
+                if (funcDic != null && funcDic.Count > 0)
                 {
-                    return function;
+                    var longFunctionName = Function.GetFunctionFullName(target, targetAsmLoad);
+                    if (funcDic.TryGetValue(longFunctionName, out var function))
+                    {
+                        return function;
+                    }
                 }
                 targetAsmLoad = targetAsmLoad.ParentAsmLoad;
             }
@@ -736,12 +790,12 @@ namespace AILZ80ASM.Assembler
 
             while (targetAsmLoad != default)
             {
-                var macros = targetAsmLoad.Scope.Macros.Where(m => string.Compare(m.Name, shortMacroName, true) == 0).ToArray();
-                if (macros != default)
+                var shortDic = targetAsmLoad.Scope.Tables?.MacrosByShortName;
+                if (shortDic != null && shortDic.TryGetValue(shortMacroName, out var macros))
                 {
-                    return macros;
+                    return macros.ToArray();
                 }
-                targetAsmLoad = targetAsmLoad.ParentAsmLoad;
+                return Array.Empty<Macro>();
             }
             return default;
         }
@@ -752,11 +806,14 @@ namespace AILZ80ASM.Assembler
 
             while (targetAsmLoad != default)
             {
-                var longMacroName = Macro.GetMacroFullName(target, targetAsmLoad);
-                var function = targetAsmLoad.Scope.Macros.Where(m => string.Compare(m.FullName, longMacroName, true) == 0).FirstOrDefault();
-                if (function != default)
+                var macroDic = targetAsmLoad.Scope.Tables?.MacrosByFullName;
+                if (macroDic != null && macroDic.Count > 0)
                 {
-                    return function;
+                    var longMacroName = Macro.GetMacroFullName(target, targetAsmLoad);
+                    if (macroDic.TryGetValue(longMacroName, out var macro))
+                    {
+                        return macro;
+                    }
                 }
                 targetAsmLoad = targetAsmLoad.ParentAsmLoad;
             }
@@ -806,7 +863,7 @@ namespace AILZ80ASM.Assembler
 
         public FileInfo FindPramgaOnceFile(FileInfo fileInfo)
         {
-            return this.Share.PragmaOnceFiles.FirstOrDefault(m => m.GetFullNameCaseSensitivity() == fileInfo.GetFullNameCaseSensitivity());
+            return this.Share.PragmaOnceFilesDic.TryGetValue(fileInfo.GetFullNameCaseSensitivity(), out var found) ? found : default;
         }
 
 
